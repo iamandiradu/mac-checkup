@@ -10,9 +10,25 @@ to their macOS analog (Windows Services → launchd agents and daemons, drivers 
 power plans → Low Power / High Power Mode and `pmset`, blue screens → kernel panics, Event Viewer → the unified
 log, startup apps → Login Items, and so on). See [Credits](#credits).
 
-> Status: all ten feature modules are implemented and integrated (version 0.1.0). Built and tested on one
-> Mac (Mac16,8, M4 Pro, macOS 27.2). Most system-changing and stress paths are covered by unit tests with fake
-> runners, not yet by runs on real hardware. See [Known limitations](#known-limitations).
+> Status: all ten feature modules are implemented and integrated (version 0.1.0). Tested on real hardware
+> (Mac16,8, M4 Pro, macOS 27.2): the hardware acceptance pass in [`docs/PLAN.md`](docs/PLAN.md#14-status)
+> passed on 2026-12-06. See [Known limitations](#known-limitations).
+
+## Install
+
+One line, in Terminal. It downloads the source, builds the app for your Mac, installs it in `/Applications`
+(or `~/Applications`) and opens it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/iamandiradu/mac-checkup/main/scripts/install.sh | zsh
+```
+
+It needs the Xcode Command Line Tools (`xcode-select --install`) and asks for no administrator password. Run the
+same line again to update. Options: `MAC_CHECKUP_REF=v0.1.0` builds a tag, `MAC_CHECKUP_DEST=<folder>` picks the
+install folder.
+
+Or download the disk image from [Releases](https://github.com/iamandiradu/mac-checkup/releases) and drag the app
+to Applications. It is not notarized, so on first launch right-click the app and choose Open.
 
 ## Features
 
@@ -57,6 +73,7 @@ swift run MacCheckup        # run from the command line (some features need the 
 scripts/build-app.sh        # release build → build/Mac Checkup.app (arm64, ad-hoc signed)
 scripts/build-app.sh --open # same, then open the app
 scripts/make-dmg.sh         # build the app, then package build/MacCheckup-<version>.dmg (+ .sha256)
+scripts/install.sh          # build from a fresh clone and install (what the one-line install runs)
 ```
 
 The bundled app is needed for system notifications, "Start at login", and the permission prompts (Location for
@@ -133,19 +150,15 @@ and it is used instead.
 | `Tests/` | One test target per library, plus `IntegrationTests` (every page reachable once, unique ids, every module feeds the Health Check / report / diagnostic package, all four languages complete) |
 | `scripts/build-app.sh` | Assembles `build/Mac Checkup.app` |
 | `scripts/make-dmg.sh` | Packages the app as a drag-to-Applications disk image |
+| `scripts/install.sh` | One-line build and install from GitHub |
 | `docs/PLAN.md` | Architecture, module map, feature-to-module table, privilege model, limitations |
 | `docs/CORE_API.md` | Public API of the shared core |
 | `docs/schemas/` | Implementation schema per module (`README.md` there holds the rules common to all modules) |
 
 ## Known limitations
 
-- Apple Silicon only; Intel Macs are not supported. Tested on one Mac (M4 Pro, macOS 27.2).
-- Not run on real hardware yet, by design of the build process (no system changes, no long stress runs): fan
-  writes, `pmset` / `nvram` writes and their reverts, firewall and network resets, the long stress tests, the
-  full benchmark, the Advanced memory scan, raw disk scans, clean-ups and repairs. Their logic, scripts, journal
-  and revert paths are unit-tested with fake command runners.
-- The UI was launched and checked only for a clean start and quit; pages have not been clicked through on a
-  release build.
+- Apple Silicon only; Intel Macs are not supported. Tested on real hardware on one model (M4 Pro, macOS 27.2);
+  other Apple Silicon generations (M1 to M3) have not been tried yet.
 - Apple Silicon has no VCore, voltage rails, PROCHOT or per-reason throttle register: throttling is inferred from
   thermal pressure, `pmset -g therm` and frequency drops. Max CPU/GPU frequencies come from the DVFS tables.
 - Fan control depends on the firmware accepting manual mode. If it refuses, the window turns read-only and the
@@ -173,8 +186,8 @@ and it is used instead.
 
 - ❗ Have native speakers review the Romanian, German and French texts. They were machine-written; key parity is
   checked by tests, wording is not.
-- ❗ Run the hardware acceptance pass from `docs/PLAN.md` (section 14) on a real Mac before a release: fan control,
-  energy mode, stress tests and the revertible changes, each followed by Undo.
+- ❗ Repeat the hardware acceptance pass from `docs/PLAN.md` (section 14) on other Apple Silicon generations
+  (M1 to M3) when one is available.
 
 ## Credits
 

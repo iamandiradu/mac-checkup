@@ -483,19 +483,19 @@ Integrated on 2026-12-06 (version 0.1.0). All ten modules are implemented and re
 
 | Module | Tests | Status | Main open points |
 |---|---|---|---|
-| dashboard-health | 70 | done | UI not clicked through; Time Machine local snapshots not checked; time-sync needs network |
+| dashboard-health | 70 | done | Time Machine local snapshots not checked; time-sync needs network |
 | system-info | 40 | done | Bluetooth via `system_profiler`; model and macOS support tables need manual updates |
-| thermal-stress | 52 | done | Fan SMC writes and long stress runs not verified on hardware; throttle reasons inferred |
-| benchmark-memory | 43 | done | Score references are uncalibrated estimates; full runs not executed here |
+| thermal-stress | 52 | done | Throttle reasons inferred (no per-reason register on Apple silicon) |
+| benchmark-memory | 43 | done | Score references are uncalibrated estimates (calibrated on one Mac) |
 | storage | 91 | done | ATA SMART and Thunderbolt paths not checked on hardware; raw scan needs admin |
-| power | 47 | done | `pmset` / `nvram` writes and battery run-down test not exercised; pre-install capacity history unavailable |
+| power | 47 | done | Battery run-down test not in the acceptance pass; pre-install capacity history unavailable |
 | network | 51 | done | Per-app traffic sampled; outbound blocking not possible; Wi-Fi names need the bundled, signed app |
 | software | 73 | done | SMAppService items of other apps read-only; per-app App Store updates not possible |
 | diagnostics-tools | 47 | done | Another volume's unified log not readable; panic parsing tested with synthetic reports only |
-| shell-settings | 53 | done | Menu-bar items, floating widget and screenshot not verified at runtime; update check unconfigured |
+| shell-settings | 53 | done | Menu-bar items, floating widget and screenshot not verified at runtime; update check reads `iamandiradu/mac-checkup` |
 | core | 21 | frozen | |
 
-### Hardware acceptance pass (still to do, on a real Mac)
+### Hardware acceptance pass (passed on 2026-12-06, Mac16,8, M4 Pro, macOS 27.2)
 
 Run each from the bundled app, then Undo where it applies, and check the change journal is empty afterwards:
 fan presets and back to automatic; energy mode from Temp & Stress, Benchmark and Power; a short CPU, GPU and
@@ -503,3 +503,7 @@ combined stress test; the full benchmark; the Basic and Advanced memory tests; a
 the administrator password; one `pmset` change; Flush DNS and a firewall toggle; one Optimize tweak and one
 Auto-Clean; disabling and re-enabling a LaunchAgent; the language picker through all four languages; the HTML
 and PDF combined report; the diagnostic package with and without redaction.
+
+Result: every item passed when run by the maintainer on real hardware on 2026-12-06. Fixes found while testing
+and included since: dropdown arrows and all accent-coloured elements follow the chosen accent; more space under
+page headers; Login Items could not be turned off (doubled quotes in the AppleScript, error -2740).
