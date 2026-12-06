@@ -12,10 +12,14 @@ struct SensorAccessCard: View {
 
     /// Pure classification.
     static func status(_ s: SensorSources, sampled: Bool) -> Status {
-        if s.safeMode { return .safeMode }
+        status(safeMode: s.safeMode, hidSensors: s.hidTemperatureSensors, ioReport: s.ioReport, smc: s.smc, sampled: sampled)
+    }
+
+    static func status(safeMode: Bool, hidSensors: Int, ioReport: Bool, smc: Bool, sampled: Bool) -> Status {
+        if safeMode { return .safeMode }
         guard sampled else { return .active }
-        if s.hidTemperatureSensors == 0 && !s.ioReport && !s.smc { return .unavailable }
-        if s.hidTemperatureSensors == 0 || !s.ioReport || !s.smc { return .partial }
+        if hidSensors == 0 && !ioReport && !smc { return .unavailable }
+        if hidSensors == 0 || !ioReport || !smc { return .partial }
         return .active
     }
 

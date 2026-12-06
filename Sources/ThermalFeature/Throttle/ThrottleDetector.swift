@@ -183,7 +183,7 @@ public struct PmsetTherm: Equatable, Sendable {
         var r = PmsetTherm()
         func intAfter(_ key: String) -> Int? {
             guard let range = text.range(of: key) else { return nil }
-            let rest = text[range.upperBound...].drop { $0 == " " || $0 == "=" || $0 == ":" }
+            let rest = text[range.upperBound...].drop { $0 == " " || $0 == "\t" || $0 == "=" || $0 == ":" }
             return Int(rest.prefix { $0.isNumber })
         }
         r.speedLimit = intAfter("CPU_Speed_Limit")
