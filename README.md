@@ -56,6 +56,7 @@ swift test                  # all unit tests
 swift run MacCheckup        # run from the command line (some features need the bundled app, see below)
 scripts/build-app.sh        # release build → build/Mac Checkup.app (arm64, ad-hoc signed)
 scripts/build-app.sh --open # same, then open the app
+scripts/make-dmg.sh         # build the app, then package build/MacCheckup-<version>.dmg (+ .sha256)
 ```
 
 The bundled app is needed for system notifications, "Start at login", and the permission prompts (Location for
@@ -131,6 +132,7 @@ and it is used instead.
 | `Sources/MacCheckup` | App shell (window, sidebar, toolbar, menu commands) |
 | `Tests/` | One test target per library, plus `IntegrationTests` (every page reachable once, unique ids, every module feeds the Health Check / report / diagnostic package, all four languages complete) |
 | `scripts/build-app.sh` | Assembles `build/Mac Checkup.app` |
+| `scripts/make-dmg.sh` | Packages the app as a drag-to-Applications disk image |
 | `docs/PLAN.md` | Architecture, module map, feature-to-module table, privilege model, limitations |
 | `docs/CORE_API.md` | Public API of the shared core |
 | `docs/schemas/` | Implementation schema per module (`README.md` there holds the rules common to all modules) |
