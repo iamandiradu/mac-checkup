@@ -138,10 +138,13 @@ public struct Illustration: Sendable {
             let line = CTLineCreateWithAttributedString(attr)
             let width = CTLineGetTypographicBounds(line, nil, nil, nil)
             ctx.saveGState()
-            // The drawing space has y down: flip locally so glyphs are upright.
+            // The drawing space has y down: flip locally so glyphs are upright. The text matrix is not part of
+            // the graphics state, so it is put back by hand (the PDF writer draws its own text afterwards).
+            let savedMatrix = ctx.textMatrix
             ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
             ctx.textPosition = CGPoint(x: c.x - CGFloat(width) / 2, y: c.y + size * 0.35)
             CTLineDraw(line, ctx)
+            ctx.textMatrix = savedMatrix
             ctx.restoreGState()
         }
     }

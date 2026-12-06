@@ -156,17 +156,21 @@ public enum PackageBuilder {
 
     public static func redact(_ text: String, secrets: Secrets) -> String {
         var s = text
-        func replace(_ list: [String], with token: String, minLength: Int) {
-            // Longest first so "Jane Doe's MacBook" is replaced before "Jane".
-            for v in Set(list.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }).filter({ $0.count >= minLength }).sorted(by: { $0.count > $1.count }) {
-                s = s.replacingOccurrences(of: v, with: token, options: [.caseInsensitive])
-            }
+        // All literal secrets together, longest first, so "Jane's MacBook (FAKESER1)" is replaced as a whole
+        // before its parts.
+        var pairs: [(String, String)] = []
+        func add(_ list: [String], _ token: String, minLength: Int) {
+            for v in list.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where v.count >= minLength { pairs.append((v, token)) }
         }
-        replace(secrets.serials, with: "<serial>", minLength: 6)
-        replace(secrets.hostNames, with: "<host>", minLength: 3)
-        replace(secrets.extra, with: "<wifi>", minLength: 2)
-        replace(secrets.userNames, with: "<user>", minLength: 3)
-        s = regexReplace(s, pattern: #"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])"#, with: "<mac>")
+        add(secrets.serials, "<serial>", minLength: 6)
+        add(secrets.hostNames, "<host>", minLength: 3)
+        add(secrets.extra, "<wifi>", minLength: 2)
+        add(secrets.userNames, "<user>", minLength: 3)
+        var seen = Set<String>()
+        for (v, token) in pairs.sorted(by: { $0.0.count > $1.0.count }) where seen.insert(v.lowercased()).inserted {
+            s = s.replacingOccurrences(of: v, with: token, options: [.caseInsensitive])
+        }
+        s = regexReplace(s, pattern: #"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{2}[\-:]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:])"#, with: "<mac>")
         s = regexReplace(s, pattern: #"(?<![\d.])((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])"#) { ip in
             (ip == "127.0.0.1" || ip == "0.0.0.0" || ip.hasPrefix("255.")) ? ip : "<ip>"
         }

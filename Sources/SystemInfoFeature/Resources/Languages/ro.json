@@ -155,6 +155,7 @@
   "sysinfo.memory.unified": "Memorie unificată, pe capsula cipului, nu poate fi extinsă",
   "sysinfo.net.channel": "Canal",
   "sysinfo.net.connected": "Conectat",
+  "sysinfo.net.idle": "Încă {0} adaptoare de rețea nu sunt conectate.",
   "sysinfo.net.interface": "Interfață",
   "sysinfo.net.ip": "Adresă IP",
   "sysinfo.net.mac": "Adresă MAC",

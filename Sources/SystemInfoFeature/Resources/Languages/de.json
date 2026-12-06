@@ -155,6 +155,7 @@
   "sysinfo.memory.unified": "Gemeinsamer Arbeitsspeicher im Chipgehäuse, nicht erweiterbar",
   "sysinfo.net.channel": "Kanal",
   "sysinfo.net.connected": "Verbunden",
+  "sysinfo.net.idle": "{0} weitere Netzwerkadapter sind nicht verbunden.",
   "sysinfo.net.interface": "Schnittstelle",
   "sysinfo.net.ip": "IP-Adresse",
   "sysinfo.net.mac": "MAC-Adresse",

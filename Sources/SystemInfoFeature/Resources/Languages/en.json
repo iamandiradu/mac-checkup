@@ -155,6 +155,7 @@
   "sysinfo.memory.unified": "Unified memory, on the chip package, not upgradeable",
   "sysinfo.net.channel": "Channel",
   "sysinfo.net.connected": "Connected",
+  "sysinfo.net.idle": "{0} more network adapters are not connected.",
   "sysinfo.net.interface": "Interface",
   "sysinfo.net.ip": "IP address",
   "sysinfo.net.mac": "MAC address",

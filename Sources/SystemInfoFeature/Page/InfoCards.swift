@@ -308,14 +308,17 @@ public enum InfoCards {
             ].filter { !$0.value.isEmpty }, severity: nil, symbol: "wifi"))
             card.headline = gen.map { "Wi-Fi · \($0)" } ?? "Wi-Fi"
         }
+        var idle = 0
         for n in inv.network where n.kind != "AirPort" && n.bsdName != inv.wifi?.interface {
-            guard n.active || n.kind == "Ethernet" || n.bsdName.hasPrefix("bridge") else { continue }
+            // Adapters without a connection are counted, not listed (docks and phones add many of them).
+            guard n.active || n.bsdName.hasPrefix("bridge") else { idle += 1; continue }
             card.items.append(InfoItem(title: n.name, subtitle: n.active ? L.s("sysinfo.net.connected", "Connected") : L.s("sysinfo.net.notConnected", "Not connected"), facts: [
                 InfoFact(L.s("sysinfo.net.interface", "Interface"), n.bsdName),
                 InfoFact(L.s("sysinfo.net.ip", "IP address"), n.ipv4.first, sensitive: true),
                 InfoFact(L.s("sysinfo.net.mac", "MAC address"), n.macAddress, sensitive: true),
             ].filter { !$0.value.isEmpty }, severity: nil, symbol: n.bsdName.hasPrefix("bridge") ? "bolt.horizontal" : "cable.connector"))
         }
+        if idle > 0 { card.notes.append(L.s("sysinfo.net.idle", "{0} more network adapters are not connected.", idle)) }
         card.slowTypes = ["SPAirPortDataType", "SPNetworkDataType"]
         card.searchQuery = inv.wifi?.cardType.map { "Wi-Fi \($0)" }
         return card

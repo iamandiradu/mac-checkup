@@ -51,6 +51,7 @@ public enum SystemProfilerParser {
         return words.map { w -> String in
             let l = w.lowercased()
             if upper.contains(l) { return l.uppercased() }
+            if let special = ["builtin": "Built-in", "displayport": "DisplayPort", "airplay": "AirPlay", "thunderbolt": "Thunderbolt"][l] { return special }
             if l == "built" { return "Built" }
             return l.prefix(1).uppercased() + l.dropFirst()
         }.joined(separator: " ").replacingOccurrences(of: "Built In", with: "Built-in")

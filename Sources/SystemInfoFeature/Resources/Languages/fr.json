@@ -155,6 +155,7 @@
   "sysinfo.memory.unified": "Mémoire unifiée, sur le boîtier de la puce, non extensible",
   "sysinfo.net.channel": "Canal",
   "sysinfo.net.connected": "Connecté",
+  "sysinfo.net.idle": "{0} autres adaptateurs réseau ne sont pas connectés.",
   "sysinfo.net.interface": "Interface",
   "sysinfo.net.ip": "Adresse IP",
   "sysinfo.net.mac": "Adresse MAC",

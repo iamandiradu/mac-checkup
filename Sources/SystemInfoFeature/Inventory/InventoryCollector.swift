@@ -146,11 +146,11 @@ public enum InventoryCollector {
                 addr.withMemoryRebound(to: sockaddr_dl.self, capacity: 1) { dl in
                     let len = Int(dl.pointee.sdl_alen)
                     guard len == 6 else { return }
-                    var data = dl.pointee.sdl_data
-                    let mac = withUnsafeBytes(of: &data) { raw -> String in
-                        let offset = Int(dl.pointee.sdl_nlen)
-                        return (0..<6).map { String(format: "%02x", raw[offset + $0]) }.joined(separator: ":")
-                    }
+                    // The address follows the interface name inside sdl_data, which can run past the
+                    // 12-byte tuple declared in Swift, so read through a raw pointer.
+                    guard let dataOffset = MemoryLayout<sockaddr_dl>.offset(of: \sockaddr_dl.sdl_data) else { return }
+                    let base = UnsafeRawPointer(dl).advanced(by: dataOffset + Int(dl.pointee.sdl_nlen))
+                    let mac = (0..<6).map { String(format: "%02x", base.load(fromByteOffset: $0, as: UInt8.self)) }.joined(separator: ":")
                     list[name]?.macAddress = mac
                 }
             case AF_INET, AF_INET6:
