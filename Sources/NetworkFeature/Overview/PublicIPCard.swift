@@ -127,6 +127,6 @@ struct PublicIPCard: View {
             }
         }
         .onAppear { store.loadIfNeeded() }
-        .onChange(of: copied) { c in if c { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false } } }
+        .onChange(of: copied) { _, c in if c { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false } } }
     }
 }

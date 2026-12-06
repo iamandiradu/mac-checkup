@@ -177,7 +177,7 @@ struct PingTool: View {
             if let t = net.takeArgument(.ping) { host = t; monitor.start(host: t) }
             else if monitor.running { host = monitor.host }
         }
-        .onChange(of: net.pendingArgument[.ping]) { v in if let v, let t = net.takeArgument(.ping) { _ = v; host = t; monitor.start(host: t) } }
-        .onChange(of: router.cancelToken) { _ in if !settings.settings.pingBackgroundTracking { monitor.stop() } }
+        .onChange(of: net.pendingArgument[.ping]) { _, v in if let v, let t = net.takeArgument(.ping) { _ = v; host = t; monitor.start(host: t) } }
+        .onChange(of: router.cancelToken) { if !settings.settings.pingBackgroundTracking { monitor.stop() } }
     }
 }

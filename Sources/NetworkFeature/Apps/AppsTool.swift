@@ -42,7 +42,7 @@ struct AppsTool: View {
                 TextField(L.s("net.apps.search", "Search app, path or address"), text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 280)
                 Toggle(L.s("net.apps.listening", "Listening only"), isOn: $listeningOnly)
                 Toggle(L.s("net.apps.group", "Group by app"), isOn: $grouped)
-                    .onChange(of: grouped) { SettingsStore.shared.setValue("network.appsGrouped", $0) }
+                    .onChange(of: grouped) { _, v in SettingsStore.shared.setValue("network.appsGrouped", v) }
                 Spacer()
             }
             .toggleStyle(.checkbox)

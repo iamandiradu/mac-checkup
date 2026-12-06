@@ -290,7 +290,7 @@ struct DiagnoseTool: View {
                 }
             }
         }
-        .onChange(of: router.cancelToken) { _ in store.stop() }
+        .onChange(of: router.cancelToken) { store.stop() }
     }
 }
 

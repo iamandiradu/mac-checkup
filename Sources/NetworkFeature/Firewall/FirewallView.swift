@@ -126,7 +126,7 @@ struct FirewallTool: View {
             }
         }
         .onAppear { store.load() }
-        .onChange(of: router.refreshToken) { _ in store.load() }
+        .onChange(of: router.refreshToken) { store.load() }
     }
 
     @ViewBuilder private var undoLink: some View {

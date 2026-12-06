@@ -72,7 +72,7 @@ struct AppDetailView: View {
                 TableColumn(L.s("net.detail.last", "Last activity")) { r in Text(NetUtil.time(r.lastActivity)).font(.caption.monospacedDigit()) }.width(min: 60, ideal: 70)
             }
             .onAppear { ReverseDNS.shared.prefetch(remotes.map(\.host)) }
-            .onChange(of: remotes.count) { _ in ReverseDNS.shared.prefetch(remotes.map(\.host)) }
+            .onChange(of: remotes.count) { ReverseDNS.shared.prefetch(remotes.map(\.host)) }
             HStack {
                 Spacer()
                 Button(L.s("net.export", "Export CSV…")) {
