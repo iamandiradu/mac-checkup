@@ -1,0 +1,9 @@
+{
+  "_meta": {
+    "code": "de",
+    "name": "Deutsch"
+  },
+  "power.window.battery-history": "Battery history",
+  "power.window.power-check": "Power check",
+  "power.window.power-history": "Power History"
+}

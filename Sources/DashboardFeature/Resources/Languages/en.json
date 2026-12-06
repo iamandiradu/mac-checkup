@@ -1,0 +1,8 @@
+{
+  "_meta": {
+    "code": "en",
+    "name": "English"
+  },
+  "dash.toolbar.health": "Health",
+  "dash.window.health-check": "System Health Check"
+}

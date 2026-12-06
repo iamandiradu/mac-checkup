@@ -1,0 +1,12 @@
+{
+  "_meta": {
+    "code": "ro",
+    "name": "Română"
+  },
+  "shell.toolbar.notifications": "Notifications",
+  "shell.toolbar.screenshot": "Screenshot",
+  "shell.window.about": "About Mac Checkup",
+  "shell.window.developer": "Developer panel",
+  "shell.window.features": "What Mac Checkup can do",
+  "shell.window.licenses": "Licenses"
+}
