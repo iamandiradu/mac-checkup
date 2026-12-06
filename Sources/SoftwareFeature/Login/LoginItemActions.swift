@@ -13,11 +13,11 @@ struct LoginItemActions {
     nonisolated static func key(path: String) -> String { "software.login-item.\(path)" }
 
     nonisolated static func deleteScript(name: String) -> String {
-        "tell application \"System Events\" to delete login item \"\(CommandRunner.appleScriptQuote(name))\""
+        "tell application \"System Events\" to delete login item \(CommandRunner.appleScriptQuote(name))"
     }
 
     nonisolated static func addScript(path: String, hidden: Bool) -> String {
-        "tell application \"System Events\" to make login item at end with properties {path:\"\(CommandRunner.appleScriptQuote(path))\", hidden:\(hidden ? "true" : "false")}"
+        "tell application \"System Events\" to make login item at end with properties {path:\(CommandRunner.appleScriptQuote(path)), hidden:\(hidden ? "true" : "false")}"
     }
 
     /// Turns an entry off (or removes it when `remove`). Launchd entries go through ServiceController.

@@ -47,7 +47,7 @@ enum Uninstaller {
         } catch {
             let ns = error as NSError
             if ns.domain == NSCocoaErrorDomain && ns.code == NSFileWriteNoPermissionError || ns.code == 513 {
-                let script = "tell application \"Finder\" to delete (POSIX file \"\(CommandRunner.appleScriptQuote(app.path))\")"
+                let script = "tell application \"Finder\" to delete (POSIX file \(CommandRunner.appleScriptQuote(app.path)))"
                 let r = await CommandRunner.runAppleScript(script, timeout: 120)
                 if r.ok && !FileManager.default.fileExists(atPath: app.path) { return .trashed }
                 if r.stderr.contains("-128") { return .cancelled }
