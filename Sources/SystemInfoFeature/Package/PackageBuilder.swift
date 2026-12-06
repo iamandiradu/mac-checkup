@@ -68,6 +68,7 @@ public enum PackageBuilder {
 
         var skipped: [String] = []
         for (i, c) in chosen.enumerated() {
+            try Task.checkCancellation()
             progress(Double(i) / Double(chosen.count + 1), c.id)
             let finished = await runWithTimeout(contributionTimeout) { await c.produce(root, options.redact) }
             if !finished { skipped.append(c.title()) }
@@ -76,6 +77,7 @@ public enum PackageBuilder {
         try readme(included: chosen.map { $0.title() }, skipped: skipped, redacted: options.redact, date: date)
             .write(to: root.appendingPathComponent("README.txt"), atomically: true, encoding: .utf8)
         if options.redact { redactFolder(root, secrets: .current()) }
+        try Task.checkCancellation()
 
         progress(Double(chosen.count) / Double(chosen.count + 1), "")
         let zip: URL
@@ -204,6 +206,8 @@ public enum PackageBuilder {
         return out
     }
 
+    static var maxRedactBytes = 64 * 1024 * 1024
+
     /// Redacts every UTF-8 text file under `folder` (binary files are left alone) and renames files
     /// whose names contain a secret.
     static func redactFolder(_ folder: URL, secrets: Secrets) {
@@ -211,7 +215,14 @@ public enum PackageBuilder {
         guard let e = fm.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else { return }
         for case let url as URL in e {
             guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
-            if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 64 * 1024 * 1024 { continue }
+            if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxRedactBytes {
+                // Too large to check: leave it out rather than risk personal details in the package.
+                let safeName = redact(url.lastPathComponent, secrets: secrets).replacingOccurrences(of: "<", with: "").replacingOccurrences(of: ">", with: "")
+                try? fm.removeItem(at: url)
+                try? (L.s("sysinfo.pkg.tooLarge", "{0} was left out: it is too large to remove personal details from.", safeName) + "\n")
+                    .write(to: url.deletingLastPathComponent().appendingPathComponent(safeName + ".removed.txt"), atomically: true, encoding: .utf8)
+                continue
+            }
             if let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) {
                 let cleaned = redact(text, secrets: secrets)
                 if cleaned != text { try? cleaned.write(to: url, atomically: true, encoding: .utf8) }

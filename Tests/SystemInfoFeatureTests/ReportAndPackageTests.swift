@@ -150,4 +150,55 @@ final class ReportAndPackageTests: XCTestCase {
         XCTAssertTrue(ids.contains("system-info.profiler"))
         XCTAssertEqual(SystemInfoDiagnostics.shutdownCauses("a\n2026-12-01 Shutdown Cause: 5\nb\nshutdown cause -128"), ["2026-12-01 Shutdown Cause: 5", "shutdown cause -128"])
     }
+
+    func testProtectedDataContribution() {
+        let c = SystemInfoModule.descriptor.diagnostics.first { $0.id == SystemInfoDiagnostics.protectedID }
+        XCTAssertEqual(c?.needsAdmin, true, "protected data must start unselected and be marked")
+        // One script, read-only commands, every output capped.
+        let script = SystemInfoDiagnostics.protectedScript
+        XCTAssertTrue(script.contains("'/usr/bin/sfltool' 'dumpbtm'"))
+        XCTAssertEqual(script.components(separatedBy: "/usr/bin/head -c").count - 1, SystemInfoDiagnostics.protectedCommands.count)
+        XCTAssertFalse(script.contains(" rm ") || script.contains("launchctl") || script.contains("pmset -a"))
+
+        // do shell script output uses CR line endings; unknown file names are dropped.
+        let raw = "@@MACCHECKUP-FILE background_items_dumpbtm.txt\rline 1\rline 2\r\r@@MACCHECKUP-FILE ../evil.txt\rbad\r@@MACCHECKUP-FILE wifi_log_tail.txt\rwifi\r"
+        let parts = SystemInfoDiagnostics.splitProtectedOutput(raw)
+        XCTAssertEqual(parts.map(\.file), ["background_items_dumpbtm.txt", "wifi_log_tail.txt"])
+        XCTAssertEqual(parts.first?.text, "line 1\nline 2\n")
+        XCTAssertEqual(parts.last?.text, "wifi\n")
+        XCTAssertTrue(SystemInfoDiagnostics.splitProtectedOutput("").isEmpty)
+    }
+
+    func testOversizedTextFileIsLeftOutWhenRedacting() throws {
+        let folder = TestSupport.temporaryFile("redact-big")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try String(repeating: "x", count: 2048).write(to: folder.appendingPathComponent("big.txt"), atomically: true, encoding: .utf8)
+        try "user secretuser".write(to: folder.appendingPathComponent("small.txt"), atomically: true, encoding: .utf8)
+        let old = PackageBuilder.maxRedactBytes
+        PackageBuilder.maxRedactBytes = 1024
+        defer { PackageBuilder.maxRedactBytes = old }
+        PackageBuilder.redactFolder(folder, secrets: .init(userNames: ["secretuser"], hostNames: [], serials: [], extra: []))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("big.txt").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.appendingPathComponent("big.txt.removed.txt").path))
+        XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("small.txt"), encoding: .utf8), "user <user>")
+    }
+
+    func testPackageBuildCanBeCancelled() async throws {
+        let dest = TestSupport.temporaryFile("pkg-cancel")
+        let slow = DiagnosticContribution(id: "t.slow", title: { "Slow" }, detail: { "" }) { folder, _ in
+            try? "x".write(to: folder.appendingPathComponent("slow.txt"), atomically: true, encoding: .utf8)
+        }
+        let task = Task { try await PackageBuilder.build(.init(selected: ["t.slow"], redact: false, destination: dest), contributions: [slow]) { _, _ in } }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("a cancelled build must not produce a package")
+        } catch is CancellationError {}
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dest.appendingPathComponent(PackageBuilder.fileName()).path))
+    }
+
+    func testAudioTransportIsTranslatedAtRender() {
+        XCTAssertEqual(InfoCards.transportText("Built-in"), L.s("sysinfo.audio.builtIn", "Built-in"))
+        XCTAssertEqual(InfoCards.transportText("USB"), "USB")
+    }
 }

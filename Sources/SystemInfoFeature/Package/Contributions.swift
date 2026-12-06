@@ -33,7 +33,80 @@ enum SystemInfoDiagnostics {
                                    title: { L.s("sysinfo.diag.settings", "Mac Checkup settings") },
                                    detail: { L.s("sysinfo.diag.settingsDetail", "The app's settings (settings.json)") },
                                    produce: { folder, _ in settings(folder) }),
+            DiagnosticContribution(id: protectedID,
+                                   title: { L.s("sysinfo.diag.protected", "Protected system data") },
+                                   detail: { L.s("sysinfo.diag.protectedDetail", "Background items database, Wi-Fi log and system log, which only an administrator can read. Asks for your administrator password once.") },
+                                   needsAdmin: true,
+                                   produce: { folder, _ in await protectedData(folder) }),
         ]
+    }
+
+    // MARK: protected data (admin once)
+
+    static let protectedID = "system-info.protected"
+
+    /// Read-only commands run in ONE administrator prompt. Each output goes to its own file under protected/.
+    static let protectedCommands: [(file: String, executable: String, arguments: [String])] = [
+        ("background_items_dumpbtm.txt", "/usr/bin/sfltool", ["dumpbtm"]),
+        ("wifi_log_tail.txt", "/usr/bin/tail", ["-n", "3000", "/var/log/wifi.log"]),
+        ("system_log_tail.txt", "/usr/bin/tail", ["-n", "3000", "/var/log/system.log"]),
+        ("diagnostic_reports_listing.txt", "/bin/ls", ["-la", "/Library/Logs/DiagnosticReports"]),
+    ]
+
+    static let fileMarker = "@@MACCHECKUP-FILE "
+
+    /// The shell script shown to the user and run with administrator privileges (read-only, output capped).
+    static var protectedScript: String {
+        protectedCommands.map { c in
+            "echo " + CommandRunner.shellQuote(fileMarker + c.file) + "; "
+                + CommandRunner.shellCommand(c.executable, c.arguments) + " 2>&1 | /usr/bin/head -c 4000000; echo"
+        }.joined(separator: "; ")
+    }
+
+    /// Commands as the user sees them in the package window.
+    static var protectedCommandList: [String] {
+        protectedCommands.map { ([$0.executable] + $0.arguments).joined(separator: " ") }
+    }
+
+    /// Pure: splits the combined admin output into (file name, content). `do shell script` returns CR line
+    /// endings, which are turned back into LF.
+    static func splitProtectedOutput(_ raw: String) -> [(file: String, text: String)] {
+        let text = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        var out: [(String, String)] = []
+        var current: String?
+        var lines: [Substring] = []
+        func flush() {
+            if let c = current { out.append((c, lines.joined(separator: "\n").trimmingCharacters(in: .newlines) + "\n")) }
+            lines = []
+        }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix(fileMarker) {
+                flush()
+                let name = String(line.dropFirst(fileMarker.count)).trimmingCharacters(in: .whitespaces)
+                // Only the names we asked for; never a path.
+                current = protectedCommands.contains(where: { $0.file == name }) ? name : nil
+            } else {
+                lines.append(line)
+            }
+        }
+        flush()
+        return out
+    }
+
+    static func protectedData(_ folder: URL) async {
+        let r = await CommandRunner.runAdmin(script: protectedScript,
+                                             prompt: L.s("sysinfo.diag.protectedPrompt", "Mac Checkup wants to read protected logs for the diagnostic package."),
+                                             timeout: 110)
+        if r.cancelledByUser || !r.ok {
+            let reason = r.cancelledByUser
+                ? L.s("sysinfo.diag.protectedCancelled", "Skipped: needs administrator. The password prompt was cancelled.")
+                : L.s("sysinfo.diag.protectedFailed", "Skipped: needs administrator. The protected data could not be read.")
+            write(reason + "\n" + (r.stderr.isEmpty ? "" : "\n" + r.stderr + "\n"), folder, "protected/README.txt")
+            return
+        }
+        let parts = splitProtectedOutput(r.stdout)
+        if parts.isEmpty { write("(no output)\n", folder, "protected/README.txt") }
+        for p in parts { write(p.text, folder, "protected/" + p.file) }
     }
 
     static func write(_ text: String, _ folder: URL, _ name: String) {

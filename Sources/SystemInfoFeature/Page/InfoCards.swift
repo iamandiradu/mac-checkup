@@ -401,7 +401,7 @@ public enum InfoCards {
             var roles: [String] = []
             if a.defaultOutput { roles.append(L.s("sysinfo.audio.defaultOut", "default output")) }
             if a.defaultInput { roles.append(L.s("sysinfo.audio.defaultIn", "default input")) }
-            return InfoItem(title: a.name, subtitle: ([a.transport] + roles.map { Optional($0) }).compactMap { $0 }.joined(separator: " · "), facts: [
+            return InfoItem(title: a.name, subtitle: ([a.transport.map(transportText)] + roles.map { Optional($0) }).compactMap { $0 }.joined(separator: " · "), facts: [
                 InfoFact(L.s("sysinfo.audio.channels", "Channels"), channelText(a)),
                 InfoFact(L.s("sysinfo.audio.rate", "Sample rate"), a.sampleRate.map { L.s("sysinfo.audio.khz", "{0} kHz", Format.number($0 / 1000, decimals: 1)) }),
             ].filter { !$0.value.isEmpty }, severity: nil, symbol: (a.outputs ?? 0) > 0 ? "speaker.wave.2" : "mic")
@@ -409,6 +409,15 @@ public enum InfoCards {
         card.headline = inv.audio.first(where: \.defaultOutput)?.name
         card.slowTypes = ["SPAudioDataType"]
         return card
+    }
+
+    /// Translates the generic transport words; brand names (USB, HDMI, Bluetooth…) stay as they are.
+    static func transportText(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "built-in", "builtin": return L.s("sysinfo.audio.builtIn", "Built-in")
+        case "virtual", "aggregate": return L.s("sysinfo.audio.virtual", "Virtual")
+        default: return raw
+        }
     }
 
     static func channelText(_ a: AudioDevice) -> String? {

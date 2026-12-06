@@ -58,11 +58,22 @@ final class PackageModel: ObservableObject, @unchecked Sendable {
                     for key in self.itemStates.keys { self.itemStates[key] = .done }
                     self.phase = .finished(url)
                 }
+            } catch is CancellationError {
+                await MainActor.run { self.reset() }
             } catch {
                 await MainActor.run { self.phase = .failed(error.localizedDescription) }
             }
         }
     }
+
+    /// Stops after the item that is running now; the temporary folder is removed and nothing is saved.
+    func cancel() { task?.cancel() }
+
+    var adminContributions: [DiagnosticContribution] { contributions.filter(\.needsAdmin) }
+    var adminSelected: Bool { adminContributions.contains { selected.contains($0.id) } }
+
+    /// "Include protected data": ticks every item that needs an administrator password.
+    func includeProtected() { for c in adminContributions { selected.insert(c.id) } }
 
     func reset() { phase = .choosing; itemStates = [:]; fraction = 0 }
 }
@@ -123,6 +134,7 @@ public struct DiagnosticPackageWindow: View {
                 }
             }
             .disabled(model.isBuilding)
+            protectedBox
             if !model.redact {
                 Label(L.s("sysinfo.pkg.privacyWarning", "The files will contain serial numbers, MAC addresses, the Wi-Fi name and IP addresses."), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
@@ -155,7 +167,11 @@ public struct DiagnosticPackageWindow: View {
         case .building:
             VStack(alignment: .leading, spacing: 4) {
                 ProgressView(value: model.fraction)
-                Text(L.s("sysinfo.pkg.building", "Collecting files… This can take a minute.")).font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(L.s("sysinfo.pkg.building", "Collecting files… This can take a minute.")).font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L.s("sysinfo.pkg.cancel", "Cancel")) { model.cancel() }.controlSize(.small)
+                }
             }
         case .finished(let url):
             HStack {
@@ -170,6 +186,35 @@ public struct DiagnosticPackageWindow: View {
                 DisclosureGroup(L.s("sysinfo.details", "Details")) { Text(message).font(.caption).textSelection(.enabled) }
                 HStack { Spacer(); Button(L.s("sysinfo.retry", "Retry")) { model.reset(); model.start() } }
             }
+        }
+    }
+
+    /// Items that need an administrator: off by default, one password prompt when included, exact commands shown.
+    @ViewBuilder private var protectedBox: some View {
+        if !model.adminContributions.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Image(systemName: "lock").foregroundStyle(.secondary)
+                    Text(model.adminSelected
+                         ? L.s("sysinfo.pkg.adminOn", "You will be asked for an administrator password once while the package is built. The commands only read data.")
+                         : L.s("sysinfo.pkg.adminOff", "Some data can only be read by an administrator. Without it, those items are skipped."))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if !model.adminSelected {
+                        Button(L.s("sysinfo.pkg.includeProtected", "Include protected data")) { model.includeProtected() }
+                            .controlSize(.small).disabled(model.isBuilding)
+                    }
+                }
+                if model.selected.contains(SystemInfoDiagnostics.protectedID) {
+                    DisclosureGroup(L.s("sysinfo.pkg.showCommands", "Commands that will run")) {
+                        Text(SystemInfoDiagnostics.protectedCommandList.joined(separator: "\n"))
+                            .font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.caption)
+                }
+            }
+            .padding(8)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
