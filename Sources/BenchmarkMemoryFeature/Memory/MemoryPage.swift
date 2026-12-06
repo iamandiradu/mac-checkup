@@ -366,9 +366,18 @@ struct MemoryTestCard: View {
                     Text(L.s("bench.mem.test.advanced", "Advanced")).tag(MemoryTestLevel.advanced)
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 220).disabled(tester.running)
-                Text(level == .basic ? L.s("bench.mem.test.basic.desc", "Bandwidth, latency, integrity and walking bit · 1–3 minutes")
-                                     : L.s("bench.mem.test.advanced.desc", "All basic tests plus a full scan of most free memory · longer, depends on free memory"))
-                    .font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(level == .basic ? L.s("bench.mem.test.basic.desc", "Bandwidth, latency, integrity and walking bit · 1–3 minutes")
+                                         : L.s("bench.mem.test.advanced.desc", "All basic tests plus a full scan of most free memory · longer, depends on free memory"))
+                        .font(.callout).foregroundStyle(.secondary)
+                    Picker(L.s("bench.mem.test.size", "Integrity test size"), selection: $tester.integrityMB) {
+                        ForEach(MemoryTestRunner.integrityChoicesMB, id: \.self) { mb in
+                            Text(Format.bytes(UInt64(mb) * 1024 * 1024)).tag(mb)
+                        }
+                    }
+                    .pickerStyle(.menu).fixedSize().font(.callout).disabled(tester.running)
+                    .help(L.s("bench.mem.test.size.help", "How much memory the integrity and walking-bit steps check. Larger takes longer; it is reduced automatically when less memory is free."))
+                }
                 Spacer()
                 if tester.running {
                     Button(role: .cancel) { tester.stop() } label: { Label(L.s("bench.mem.test.stop", "Stop"), systemImage: "stop.fill") }

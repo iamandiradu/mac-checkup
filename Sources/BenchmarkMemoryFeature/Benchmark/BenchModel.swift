@@ -262,6 +262,8 @@ struct BenchRun: Codable, Identifiable, Equatable, Sendable {
     var volumeName: String?
     var gpuName: String?
     var recordFile: String?
+    /// Conditions before and during the run (for the advice lines after a restart). Optional: older records lack it.
+    var conditions: PreCheckState?
 
     init(id: UUID = UUID(), date: Date = Date(), machine: String, raw: RawBenchValues, marks: [BenchTest: Double], general: Double, notes: [String]) {
         self.id = id; self.date = date; self.machine = machine; self.raw = raw; self.marks = marks; self.general = general; self.notes = notes

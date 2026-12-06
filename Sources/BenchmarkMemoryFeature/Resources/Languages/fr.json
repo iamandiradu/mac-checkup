@@ -333,5 +333,7 @@
   "bench.test.storage.info": "Lecture et écriture séquentielles et lectures aléatoires 4K sur le volume choisi, avec un fichier temporaire supprimé à la fin.",
   "bench.unit.fps": "img/s",
   "bench.unit.points": "points",
-  "bench.vsPrevious": "{0} par rapport au passage précédent ({1})"
+  "bench.vsPrevious": "{0} par rapport au passage précédent ({1})",
+  "bench.mem.test.size": "Taille du test d’intégrité",
+  "bench.mem.test.size.help": "Quantité de mémoire vérifiée par les étapes d’intégrité et de bit baladeur. Plus grand prend plus de temps ; la taille est réduite automatiquement quand il y a moins de mémoire libre."
 }

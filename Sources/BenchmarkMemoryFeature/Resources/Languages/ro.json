@@ -333,5 +333,7 @@
   "bench.test.storage.info": "Citire și scriere secvențială și citiri aleatorii 4K pe volumul ales, cu un fișier temporar șters la final.",
   "bench.unit.fps": "cadre/s",
   "bench.unit.points": "puncte",
-  "bench.vsPrevious": "{0} față de rularea anterioară ({1})"
+  "bench.vsPrevious": "{0} față de rularea anterioară ({1})",
+  "bench.mem.test.size": "Dimensiunea testului de integritate",
+  "bench.mem.test.size.help": "Câtă memorie verifică pașii de integritate și bit mobil. O dimensiune mai mare durează mai mult; se reduce automat când este mai puțină memorie liberă."
 }

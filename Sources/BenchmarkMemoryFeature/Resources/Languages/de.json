@@ -333,5 +333,7 @@
   "bench.test.storage.info": "Sequenzielles Lesen und Schreiben und zufällige 4K-Lesevorgänge auf dem gewählten Volume, mit einer temporären Datei, die am Ende gelöscht wird.",
   "bench.unit.fps": "Bilder/s",
   "bench.unit.points": "Punkte",
-  "bench.vsPrevious": "{0} im Vergleich zum vorherigen Durchlauf ({1})"
+  "bench.vsPrevious": "{0} im Vergleich zum vorherigen Durchlauf ({1})",
+  "bench.mem.test.size": "Größe des Integritätstests",
+  "bench.mem.test.size.help": "Wie viel Speicher die Schritte Integrität und wanderndes Bit prüfen. Größer dauert länger; bei wenig freiem Speicher wird die Größe automatisch verringert."
 }

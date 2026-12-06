@@ -333,5 +333,7 @@
   "bench.test.storage.info": "Sequential reading and writing and 4K random reads on the chosen volume, with a temporary file that is deleted at the end.",
   "bench.unit.fps": "frames/s",
   "bench.unit.points": "points",
-  "bench.vsPrevious": "{0} compared with the previous run ({1})"
+  "bench.vsPrevious": "{0} compared with the previous run ({1})",
+  "bench.mem.test.size": "Integrity test size",
+  "bench.mem.test.size.help": "How much memory the integrity and walking-bit steps check. Larger takes longer; it is reduced automatically when less memory is free."
 }

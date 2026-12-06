@@ -116,9 +116,24 @@ final class MemoryTestRunner: ObservableObject {
         return capped / (16 * 1024 * 1024) * (16 * 1024 * 1024)
     }
 
-    /// Integrity block of the Basic test: 256 MB, smaller when less is available (at least 64 MB).
-    nonisolated static func integrityBytes(testable: UInt64) -> UInt64 {
-        min(256 * 1024 * 1024, testable)
+    /// Sizes the user can choose for the integrity and walking-bit steps (SMD Win: 64 / 256 / 512 MB, up to 1 GB).
+    nonisolated static let integrityChoicesMB: [Int] = [64, 256, 512, 1024]
+    nonisolated static let defaultIntegrityMB = 256
+
+    /// Integrity block: the chosen size (256 MB by default), smaller when less is available (the caller skips under 64 MB). Pure.
+    nonisolated static func integrityBytes(testable: UInt64, requestedMB: Int = defaultIntegrityMB) -> UInt64 {
+        let mb = integrityChoicesMB.contains(requestedMB) ? requestedMB : defaultIntegrityMB
+        return min(UInt64(mb) * 1024 * 1024, testable)
+    }
+
+    /// Number of blocks for `bytes`: at most 128 MB each (so Stop answers quickly), at least 4. Pure.
+    nonisolated static func integrityChunks(bytes: UInt64) -> Int {
+        max(4, Int((bytes + chunk - 1) / chunk))
+    }
+
+    /// Integrity size chosen on the RAM page (persisted).
+    @Published var integrityMB: Int = SettingsStore.shared.value("benchmark-memory.integrityMB", default: MemoryTestRunner.defaultIntegrityMB) {
+        didSet { SettingsStore.shared.setValue("benchmark-memory.integrityMB", integrityMB) }
     }
 
     static func currentPressure() -> MemoryPressure {
@@ -188,10 +203,10 @@ final class MemoryTestRunner: ObservableObject {
                 else { r.status = flag.isSet ? .stopped : .skipped }
             case .integrity, .walking:
                 let testable = Self.testableBytes(free: Self.availableBytes(), total: MachineInfo.current.physicalMemoryBytes, pressure: Self.currentPressure())
-                let bytes = Self.integrityBytes(testable: testable)
+                let bytes = Self.integrityBytes(testable: testable, requestedMB: integrityMB)
                 guard bytes >= 64 * 1024 * 1024 else { r.status = .skipped; r.noteKey = "bench.mem.test.blocked.space"; break }
                 let kinds: [MemoryPatterns.Kind] = step == .integrity ? MemoryPatterns.Kind.integrity : [.walking]
-                let out = await Self.runPatterns(totalBytes: bytes, chunks: 4, kinds: kinds, threads: cores, stop: flag, log: errorLog) { done, total in
+                let out = await Self.runPatterns(totalBytes: bytes, chunks: Self.integrityChunks(bytes: bytes), kinds: kinds, threads: cores, stop: flag, log: errorLog) { done, total in
                     Task { @MainActor in
                         let me = MemoryTestRunner.shared
                         me.progress = (Double(i) + Double(done) / Double(max(1, total))) / Double(steps.count)
@@ -287,19 +302,22 @@ final class MemoryTestRunner: ObservableObject {
         for s in 0..<sectorCount {
             if stop.isSet { break }
             if Self.currentPressure() != .normal { note = "bench.mem.test.abort.pressure"; abort.set(note!); stop.set(); break }
-            guard let block = MappedBlock(bytes: Int(Self.chunk)) else { note = "bench.mem.test.abort.alloc"; break }
-            sectors.append(block)
             detail = L.s("bench.mem.test.sector", "Sector {0} of {1}", s + 1, sectorCount)
             progress = (Double(stepIndex) + 0.5 * Double(s + 1) / Double(sectorCount)) / Double(stepCount)
-            let w = block.words
             let base = UInt64(s) * Self.chunk
-            errors += await Task.detached(priority: .userInitiated) {
+            // allocation (touch every page + mlock) and phase 1 run off the main thread
+            let out: (block: MappedBlock?, errors: Int) = await Task.detached(priority: .userInitiated) {
+                guard let block = MappedBlock(bytes: Int(MemoryTestRunner.chunk)) else { return (nil, 0) }
+                let w = block.words
                 var n = 0
                 for k in [MemoryPatterns.Kind.zeros, .ones, .checkerboard] where !stop.isSet {
                     n += k.run(w, seed: 1, report: { idx, e, a in log.add(MemoryError(pattern: k.rawValue, offset: base + UInt64(idx * 8), expected: e, actual: a)) })
                 }
-                return n
+                return (block, n)
             }.value
+            guard let block = out.block else { note = "bench.mem.test.abort.alloc"; break }
+            sectors.append(block)
+            errors += out.errors
         }
         // phase 2: all threads at once over every sector
         if !stop.isSet && !sectors.isEmpty {

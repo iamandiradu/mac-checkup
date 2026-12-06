@@ -18,6 +18,9 @@ final class BenchSelection: ObservableObject {
     @Published var volumes: [BenchVolume] = []
     @Published var energyPlan: EnergyMode.Plan?
     @Published var energyChecked = false
+    /// GPU name and core count (Metal device + IORegistry), read off the main thread.
+    @Published var gpu: GraphicsBench.GPUInfo?
+    @Published var gpuChecked = false
 
     private init() {
         let saved: [String] = SettingsStore.shared.value("benchmark-memory.tests", default: BenchTest.allCases.map(\.rawValue))
@@ -32,9 +35,12 @@ final class BenchSelection: ObservableObject {
     func load() {
         Task.detached(priority: .utility) {
             let v = VolumeInfo.benchVolumes()
+            let gpu = GraphicsBenchInfoCache.info
             let plan = await EnergyMode.readPlan()
             await MainActor.run {
                 let s = BenchSelection.shared
+                s.gpu = gpu
+                s.gpuChecked = true
                 s.volumes = v
                 s.energyPlan = plan
                 s.energyChecked = true
@@ -81,7 +87,7 @@ public struct BenchmarkPage: View {
         }
         .onChange(of: router.targetToken) { _ = router.consumeTarget(for: .benchmark) }
         .onChange(of: router.cancelToken) { runner.cancel() }
-        .onChange(of: router.refreshToken) { sel.load(); monitor.refresh() }
+        .onChange(of: router.refreshToken) { sel.load(); monitor.refreshSpace() }
         .onChange(of: sel.volumePath) { monitor.volumeURL = sel.volume?.url }
     }
 
@@ -292,7 +298,7 @@ public struct BenchmarkPage: View {
         let mark = runner.running ? Scoring.mark(t, raw: raw) : run?.marks[t]
         let weakest = run.flatMap { r in r.marks.count > 1 ? r.marks.min { $0.value < $1.value }?.key : nil }
         let advice: String? = run.flatMap { r in
-            Scoring.adviceByTest(marks: r.marks, raw: r.raw, context: runner.lastConditions ?? PreCheckState())[t].map(Self.adviceText)
+            Scoring.adviceByTest(marks: r.marks, raw: r.raw, context: r.conditions ?? runner.lastConditions ?? PreCheckState())[t].map(Self.adviceText)
         }
         return SectionCard(t.title, alert: weakest == t ? .warning : (hovered == t ? .info : nil), accessory: {
             HStack(spacing: 8) {
@@ -373,8 +379,10 @@ public struct BenchmarkPage: View {
                 Text(name).font(.caption).foregroundStyle(.secondary)
             }
         case .graphics:
-            if let g = GraphicsBenchInfoCache.info {
+            if let g = sel.gpu {
                 Text(g.cores.map { L.s("bench.gpu.cores", "{0} · {1}-core GPU", g.name, $0) } ?? g.name).font(.caption).foregroundStyle(.secondary)
+            } else if !sel.gpuChecked {
+                ProgressView().controlSize(.small)
             } else {
                 Text(L.s("bench.gpu.none", "No Metal graphics device was found; the graphics test cannot run.")).font(.caption).foregroundStyle(.secondary)
             }
@@ -437,7 +445,7 @@ public struct BenchmarkPage: View {
     }
 }
 
-/// GPU name / cores read once (MTLCreateSystemDefaultDevice is not free).
+/// GPU name / cores read once (MTLCreateSystemDefaultDevice is not free): only touch it off the main thread.
 enum GraphicsBenchInfoCache {
     static let info: GraphicsBench.GPUInfo? = GraphicsBench.info()
 }

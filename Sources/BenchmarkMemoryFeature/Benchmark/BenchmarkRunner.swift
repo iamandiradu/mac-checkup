@@ -141,7 +141,7 @@ final class BenchmarkRunner: ObservableObject {
                 memPressureDuringTest = before != .normal || after != .normal
                 if r.memReadGBps == nil && !flag.isSet { errors[.memory] = "bench.error.memory" }
             case .graphics:
-                gpuName = GraphicsBench.info()?.name
+                gpuName = await Task.detached(priority: .userInitiated) { GraphicsBenchInfoCache.info?.name }.value
                 let r = await GraphicsBench.run(secondsPerTest: 4, stop: flag) { key, idx, v in report(key, idx, 3, v) }
                 switch r {
                 case .success(let g):
@@ -155,7 +155,7 @@ final class BenchmarkRunner: ObservableObject {
                     errors[.graphics] = "bench.error.graphics"; details.append("Graphics failed: \(e)")
                 }
             case .storage:
-                let vols = VolumeInfo.benchVolumes()
+                let vols = await Task.detached(priority: .userInitiated) { VolumeInfo.benchVolumes() }.value
                 let vol = vols.first { $0.url.path == volume?.path } ?? vols.first
                 chosenVolume = vol
                 if let vol {
@@ -213,6 +213,7 @@ final class BenchmarkRunner: ObservableObject {
         run.cpuMaxMHz = cpuSamples.compactMap(\.maxMHz).max()
         run.volumeName = chosenVolume?.name
         run.gpuName = gpuName
+        run.conditions = context
         lastConditions = context
 
         let model = m.marketingName ?? m.modelIdentifier
@@ -238,6 +239,7 @@ final class BenchmarkRunner: ObservableObject {
             _ = await EnergyMode.revert(rec)
         }
         PreCheckMonitor.shared.refresh(energyModeRaised: false)
+        PreCheckMonitor.shared.refreshSpace()
         step = nil
         progress = 1
         running = false

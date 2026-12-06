@@ -94,8 +94,15 @@ final class PreCheckMonitor: ObservableObject {
     @Published private(set) var state = PreCheckState()
     private var cancellables: Set<AnyCancellable> = []
     private var ownCPU = OwnCPUUsage()
-    var volumeURL: URL? { didSet { refresh() } }
-    var neededBytes: UInt64?
+    var volumeURL: URL? {
+        didSet { guard volumeURL != oldValue else { return }; space = nil; spaceReadAt = nil; refresh() }
+    }
+    /// Free / needed bytes of the chosen volume. `volumeAvailableCapacityForImportantUsage` can take a noticeable
+    /// time (macOS computes purgeable space), so it is read off the main thread and at most every 30 s.
+    private var space: (free: UInt64, needed: UInt64)?
+    private var spaceReadAt: Date?
+    private var spaceReading = false
+    static let spaceInterval: TimeInterval = 30
 
     private init() {
         SensorHub.shared.$sampleCount
@@ -125,13 +132,43 @@ final class PreCheckMonitor: ObservableObject {
         let own = ownCPU.percentOfMachine()
         s.cpuLoadPercent = PreChecks.recentLoad(history: SensorHub.shared.history(.cpuLoad, last: 5), ownPercent: own)
         if let energyModeRaised { s.energyModeRaised = energyModeRaised }
-        if let url = volumeURL {
-            s.freeSpaceBytes = VolumeInfo.freeBytes(url)
-            s.neededSpaceBytes = s.freeSpaceBytes.flatMap { _ in
-                StorageBench.plan(free: VolumeInfo.freeBytes(url) ?? 0, total: VolumeInfo.totalBytes(url) ?? 0).neededBytes
-            }
+        if volumeURL != nil {
+            s.freeSpaceBytes = space?.free
+            s.neededSpaceBytes = space?.needed
+            readSpaceIfDue()
+        } else {
+            s.freeSpaceBytes = nil
+            s.neededSpaceBytes = nil
         }
         if s != state { state = s }
+    }
+
+    /// Forces a new free-space reading (after a run or Cmd-R).
+    func refreshSpace() {
+        spaceReadAt = nil
+        refresh()
+    }
+
+    private func readSpaceIfDue() {
+        guard let url = volumeURL, !spaceReading else { return }
+        if let at = spaceReadAt, Date().timeIntervalSince(at) < Self.spaceInterval { return }
+        spaceReading = true
+        Task.detached(priority: .utility) {
+            let free = VolumeInfo.freeBytes(url)
+            let total = VolumeInfo.totalBytes(url) ?? 0
+            let needed = free.map { StorageBench.plan(free: $0, total: total).neededBytes }
+            await MainActor.run {
+                let m = PreCheckMonitor.shared
+                m.spaceReading = false
+                guard m.volumeURL == url else { m.readSpaceIfDue(); return }
+                m.spaceReadAt = Date()
+                if let free, let needed { m.space = (free, needed) } else { m.space = nil }
+                var s = m.state
+                s.freeSpaceBytes = m.space?.free
+                s.neededSpaceBytes = m.space?.needed
+                if s != m.state { m.state = s }
+            }
+        }
     }
 }
 

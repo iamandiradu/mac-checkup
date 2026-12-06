@@ -142,6 +142,24 @@ final class ScoringTests: XCTestCase {
         XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("\"processor\":7.5"))
         XCTAssertEqual(try JSONDecoder().decode(BenchRun.self, from: data), run)
     }
+
+    /// The conditions of a run are saved with it so the advice lines survive a restart; older records without them still load.
+    func testRunConditionsPersistAndOldRecordsLoad() throws {
+        var run = BenchRun(machine: "Apple M2", raw: RawBenchValues(), marks: [.processor: 5], general: 5, notes: [])
+        var c = PreCheckState()
+        c.lowPowerMode = true
+        run.conditions = c
+        let data = try JSONEncoder().encode(run)
+        let back = try JSONDecoder().decode(BenchRun.self, from: data)
+        XCTAssertEqual(back.conditions?.lowPowerMode, true)
+        XCTAssertEqual(Scoring.adviceByTest(marks: back.marks, raw: back.raw, context: try XCTUnwrap(back.conditions))[.processor], "bench.advice.cpu.lowPower")
+
+        var obj = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        obj.removeValue(forKey: "conditions")
+        let old = try JSONDecoder().decode(BenchRun.self, from: JSONSerialization.data(withJSONObject: obj))
+        XCTAssertNil(old.conditions)
+        XCTAssertEqual(old.marks, run.marks)
+    }
 }
 
 final class HistoryTests: XCTestCase {
