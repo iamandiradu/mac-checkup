@@ -23,7 +23,8 @@ enum SpeedMath {
     /// Gauge ticks 0-50-100-300-500-750-1000 Mbps, extended above 1 Gbps.
     static func ticks(for value: Double) -> [Double] {
         var t: [Double] = [0, 50, 100, 300, 500, 750, 1000]
-        while value > t.last! { t.append(t.last! * 2) }
+        guard value.isFinite else { return t }        // never loop forever on inf/NaN
+        while let last = t.last, value > last, t.count < 40 { t.append(last * 2) }
         return t
     }
 

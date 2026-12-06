@@ -62,6 +62,8 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(SpeedMath.sustainedPeak([1, 100, 2, 3, 3, 3]), (100 + 2 + 3) / 3, accuracy: 0.001)
         XCTAssertEqual(SpeedMath.ticks(for: 500).last, 1000)
         XCTAssertEqual(SpeedMath.ticks(for: 2500).last, 4000)
+        XCTAssertEqual(SpeedMath.ticks(for: .infinity).last, 1000)
+        XCTAssertEqual(SpeedMath.ticks(for: .nan).last, 1000)
         let t = SpeedMath.ticks(for: 100)
         XCTAssertEqual(SpeedMath.gaugeFraction(0, ticks: t), 0)
         XCTAssertEqual(SpeedMath.gaugeFraction(1000, ticks: t), 1, accuracy: 0.0001)

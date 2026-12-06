@@ -164,7 +164,7 @@ final class LANScanStore: ObservableObject {
         task = Task { [weak self] in
             guard let self else { return }
             let started = Date()
-            let ownMAC = InterfaceCollector.collect(includeMedia: false).first { $0.id == iface }?.mac
+            let ownMAC = await InterfaceCollector.collectAsync(includeMedia: false).first { $0.id == iface }?.mac
             self.upsert(LANDevice(ip: ip, name: Host.current().localizedName, mac: ownMAC, vendor: OUI.shared.vendor(ownMAC), pingMs: 0, answeredPing: true, isSelf: true))
             async let bonjourTask = BonjourCollector().run(seconds: 8)
 

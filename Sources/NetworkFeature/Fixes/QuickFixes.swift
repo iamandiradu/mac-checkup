@@ -136,7 +136,7 @@ final class QuickFixStore: ObservableObject {
             if r.cancelledByUser { return }
             if r.ok {
                 try? await Task.sleep(nanoseconds: 4_000_000_000)
-                let ip = InterfaceCollector.collect(includeMedia: false).first { $0.id == iface }?.ipv4.first
+                let ip = await InterfaceCollector.collectAsync(includeMedia: false).first { $0.id == iface }?.ipv4.first
                 say(L.s("net.fix.renew.done", "Lease renewed — {0} now has {1}.", iface, ip ?? "—"), ip == nil ? .warning : .ok)
                 ActivityLog.shared.add(tool: tool, note: L.s("net.fix.renew.title", "Renew DHCP lease") + " (\(iface))")
             } else {
@@ -220,7 +220,7 @@ final class QuickFixStore: ObservableObject {
         Task {
             if let iface {
                 let r = await CommandRunner.run("/usr/sbin/networksetup", ["-getMTU", iface], timeout: 5)
-                configuredMTU = NetworksetupParser.mtu(r.stdout) ?? InterfaceCollector.collect(includeMedia: false).first { $0.id == iface }?.mtu
+                if let m = NetworksetupParser.mtu(r.stdout) { configuredMTU = m } else { configuredMTU = await InterfaceCollector.collectAsync(includeMedia: false).first { $0.id == iface }?.mtu }
             }
             let mtu = await Task.detached { () -> Int? in
                 MTUSearch.search { size in

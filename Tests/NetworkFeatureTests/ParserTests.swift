@@ -248,6 +248,18 @@ final class ParserTests: XCTestCase {
         XCTAssertEqual(s.stealth, true)
         XCTAssertFalse(s.managed)
         XCTAssertEqual(SocketFilter.parseStatus("Firewall is disabled. (State = 0)").enabled, false)
+        XCTAssertEqual(SocketFilter.parseStatus("Firewall stealth mode is off").stealth, false)
+    }
+
+    func testSocketFilterOptionCommands() {
+        XCTAssertTrue(SocketFilter.command(.global, on: true).hasSuffix("'--setglobalstate' 'on'"))
+        XCTAssertTrue(SocketFilter.command(.stealth, on: false).hasSuffix("'--setstealthmode' 'off'"))
+        XCTAssertTrue(SocketFilter.command(.blockAll, on: true).hasSuffix("'--setblockall' 'on'"))
+        let s = FirewallStatus(enabled: true, blockAll: false, allowBuiltIn: nil, allowDownloaded: nil, stealth: true)
+        XCTAssertEqual(SocketFilter.Option.global.current(s), true)
+        XCTAssertEqual(SocketFilter.Option.blockAll.current(s), false)
+        XCTAssertEqual(SocketFilter.Option.stealth.current(s), true)
+        XCTAssertEqual(SocketFilter.commands(path: "/Applications/A.app", to: "absent").count, 1)
     }
 
     func testSocketFilterApps() {

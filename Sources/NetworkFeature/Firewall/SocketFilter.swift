@@ -121,36 +121,94 @@ enum SocketFilter {
         return true
     }
 
+    /// Global switches of the Application Firewall that can be changed from Mac Checkup.
+    enum Option: String, CaseIterable {
+        case global, stealth, blockAll
+
+        /// socketfilterfw flag that sets this option.
+        var flag: String {
+            switch self {
+            case .global: "--setglobalstate"
+            case .stealth: "--setstealthmode"
+            case .blockAll: "--setblockall"
+            }
+        }
+
+        func current(_ s: FirewallStatus) -> Bool? {
+            switch self {
+            case .global: s.enabled
+            case .stealth: s.stealth
+            case .blockAll: s.blockAll
+            }
+        }
+    }
+
+    /// Command that sets one option. Pure (unit-tested).
+    static func command(_ option: Option, on: Bool) -> String {
+        CommandRunner.shellCommand(tool, [option.flag, on ? "on" : "off"])
+    }
+
     /// Turns the firewall on or off (confirmed, journalled).
-    @MainActor static func setEnabled(_ on: Bool) async -> Bool {
+    @MainActor static func setEnabled(_ on: Bool) async -> Bool { await setOption(.global, on: on) }
+
+    /// Changes one global option (confirmed, journalled, verified, logged).
+    @MainActor static func setOption(_ option: Option, on: Bool) async -> Bool {
         let before = await readStatus()
-        let cmd = CommandRunner.shellCommand(tool, ["--setglobalstate", on ? "on" : "off"])
-        guard Confirm.ask(title: on ? L.s("net.fw.onTitle", "Turn the firewall on?") : L.s("net.fw.offTitle", "Turn the firewall off?"),
-                          message: on ? L.s("net.fw.onMsg", "Incoming connections to apps that are not allowed will be blocked.")
-                                      : L.s("net.fw.offMsg", "Every app will accept incoming connections from the network. Not recommended on public networks."),
-                          details: [cmd], confirmTitle: on ? L.s("net.fw.turnOn", "Turn on") : L.s("net.fw.turnOff", "Turn off"), destructive: !on) else { return false }
-        let key = "network.firewall.global"
-        let original = before.enabled.map { $0 ? "on" : "off" } ?? "off"
-        _ = ChangeJournal.shared.record(ChangeRecord(key: key, module: NetworkModule.id, kind: journalKind,
-                                                     title: on ? L.s("net.fw.turnedOn", "Firewall turned on") : L.s("net.fw.turnedOff", "Firewall turned off"),
-                                                     original: .object(["global": .string(original)]), applied: .object(["global": .string(on ? "on" : "off")]), needsAdmin: true))
+        let cmd = command(option, on: on)
+        let title: String, message: String, button: String, done: String
+        switch option {
+        case .global:
+            title = on ? L.s("net.fw.onTitle", "Turn the firewall on?") : L.s("net.fw.offTitle", "Turn the firewall off?")
+            message = on ? L.s("net.fw.onMsg", "Incoming connections to apps that are not allowed will be blocked.")
+                         : L.s("net.fw.offMsg", "Every app will accept incoming connections from the network. Not recommended on public networks.")
+            button = on ? L.s("net.fw.turnOn", "Turn on") : L.s("net.fw.turnOff", "Turn off")
+            done = on ? L.s("net.fw.turnedOn", "Firewall turned on") : L.s("net.fw.turnedOff", "Firewall turned off")
+        case .stealth:
+            title = on ? L.s("net.fw.stealthOnTitle", "Turn stealth mode on?") : L.s("net.fw.stealthOffTitle", "Turn stealth mode off?")
+            message = on ? L.s("net.fw.stealthOnMsg", "This Mac will stop answering pings and connection probes from other devices. Apps you allowed keep working.")
+                         : L.s("net.fw.stealthOffMsg", "This Mac will answer pings and tell other devices when a port is closed. This makes it easier to find on the network.")
+            button = on ? L.s("net.fw.turnOn", "Turn on") : L.s("net.fw.turnOff", "Turn off")
+            done = on ? L.s("net.fw.stealthOnDone", "Stealth mode turned on") : L.s("net.fw.stealthOffDone", "Stealth mode turned off")
+        case .blockAll:
+            title = on ? L.s("net.fw.blockAllOnTitle", "Block all incoming connections?") : L.s("net.fw.blockAllOffTitle", "Stop blocking all incoming connections?")
+            message = on ? L.s("net.fw.blockAllOnMsg", "Only basic services (DHCP, Bonjour, IPsec) get through. Screen Sharing, File Sharing and AirPlay to this Mac stop working.")
+                         : L.s("net.fw.blockAllOffMsg", "Apps you allowed can accept incoming connections again.")
+            button = on ? L.s("net.fw.turnOn", "Turn on") : L.s("net.fw.turnOff", "Turn off")
+            done = on ? L.s("net.fw.blockAllOnDone", "Blocking all incoming connections") : L.s("net.fw.blockAllOffDone", "No longer blocking all incoming connections")
+        }
+        let weakens = (option == .global && !on) || (option == .stealth && !on)
+        guard Confirm.ask(title: title, message: message + "\n\n" + L.s("net.fw.adminNote", "macOS asks for an administrator password. You can undo this in Network > Firewall or Tools > History."),
+                          details: [cmd], confirmTitle: button, destructive: weakens) else { return false }
+        let key = "network.firewall.\(option.rawValue)"
+        let original = option.current(before).map { $0 ? "on" : "off" } ?? (on ? "off" : "on")
+        _ = ChangeJournal.shared.record(ChangeRecord(key: key, module: NetworkModule.id, kind: journalKind, title: done,
+                                                     original: .object(["option": .string(option.rawValue), "value": .string(original)]),
+                                                     applied: .object(["option": .string(option.rawValue), "value": .string(on ? "on" : "off")]), needsAdmin: true))
         let r = await CommandRunner.runAdmin(script: cmd, prompt: L.s("net.fw.prompt", "Mac Checkup wants to change the Application Firewall."))
         if r.cancelledByUser { ChangeJournal.shared.forget(key: key); return false }
         let after = await readStatus()
-        if after.enabled != on {
+        if option.current(after) != on {
             ChangeJournal.shared.forget(key: key)
-            Confirm.inform(title: L.s("net.fw.failedTitle", "The firewall rule was not changed"), message: L.s("net.fw.failed", "macOS did not accept the change. A firewall managed by your organisation (MDM) cannot be changed here."))
+            Confirm.inform(title: L.s("net.fw.failedTitle", "The firewall rule was not changed"),
+                           message: L.s("net.fw.failed", "macOS did not accept the change. A firewall managed by your organisation (MDM) cannot be changed here.") + (r.stderr.isEmpty ? "" : "\n\n" + r.stderr))
+            ActivityLog.shared.add(tool: L.s("net.tab.firewall", "Firewall"), note: done, kind: .warn)
             return false
         }
         if original == (on ? "on" : "off") { ChangeJournal.shared.forget(key: key) }
-        ActivityLog.shared.add(tool: L.s("net.tab.firewall", "Firewall"), note: on ? L.s("net.fw.turnedOn", "Firewall turned on") : L.s("net.fw.turnedOff", "Firewall turned off"))
+        ActivityLog.shared.add(tool: L.s("net.tab.firewall", "Firewall"), note: done)
         return true
     }
 
     /// Reverter for kind "network.firewall".
     static func revert(_ record: ChangeRecord) async -> Bool {
-        if let g = record.original["global"]?.stringValue {
-            let r = await CommandRunner.runAdmin(script: CommandRunner.shellCommand(tool, ["--setglobalstate", g]),
+        // global options (older records stored {"global": "on"})
+        let optionValue: (Option, String)? = {
+            if let g = record.original["global"]?.stringValue { return (.global, g) }
+            if let o = record.original["option"]?.stringValue.flatMap(Option.init(rawValue:)), let v = record.original["value"]?.stringValue { return (o, v) }
+            return nil
+        }()
+        if let (option, value) = optionValue {
+            let r = await CommandRunner.runAdmin(script: command(option, on: value == "on"),
                                                  prompt: L.s("net.fw.prompt", "Mac Checkup wants to change the Application Firewall."))
             if r.ok { ActivityLog.shared.add(tool: L.s("net.tab.firewall", "Firewall"), note: L.s("net.fw.reverted", "Firewall setting restored")) }
             return r.ok

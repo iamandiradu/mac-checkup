@@ -37,8 +37,9 @@ final class Blocklist: @unchecked Sendable {
 
     /// Loads the saved copy if it is fresh, otherwise downloads (keeping the saved copy on failure).
     func refresh(force: Bool = false) async {
-        lock.lock(); if busy { lock.unlock(); return }; busy = true; lock.unlock()
-        defer { lock.lock(); busy = false; lock.unlock() }
+        let started: Bool = lock.withLock { if busy { return false }; busy = true; return true }
+        guard started else { return }
+        defer { lock.withLock { busy = false } }
         let f = Self.file
         let attrs = try? FileManager.default.attributesOfItem(atPath: f.path)
         let fresh = (attrs?[.modificationDate] as? Date).map { Date().timeIntervalSince($0) < 86_400 } ?? false
@@ -56,7 +57,7 @@ final class Blocklist: @unchecked Sendable {
         }
         let text = (try? String(contentsOf: f, encoding: .utf8)) ?? ""
         let s = Self.parse(text)
-        lock.lock(); set = s; loadedAt = Date(); lock.unlock()
+        lock.withLock { set = s; loadedAt = Date() }
         AppLog.info("Blocklist: \(s.count) addresses on the Feodo Tracker list")
     }
 }

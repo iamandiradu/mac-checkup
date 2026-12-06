@@ -71,7 +71,7 @@ final class PublicIPStore: ObservableObject {
             if var i = info {
                 // IPv6: the provider saw an IPv6 address, or the interface has a global IPv6 address (local fact)
                 if i.ip.contains(":") { i.ipv6 = i.ip }
-                else if let primary = InterfaceCollector.collect(includeMedia: false).first(where: \.isPrimary) {
+                else if let primary = await InterfaceCollector.collectAsync(includeMedia: false).first(where: \.isPrimary) {
                     i.ipv6 = primary.ipv6.first { NetAddress.isPublic($0) }
                 }
                 state = .loaded(i); updated = Date()

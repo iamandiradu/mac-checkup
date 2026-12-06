@@ -36,6 +36,11 @@ final class FirewallStore: ObservableObject {
         Task { @MainActor in _ = await SocketFilter.setEnabled(on); busy = false; load() }
     }
 
+    @MainActor func setOption(_ option: SocketFilter.Option, on: Bool) {
+        busy = true
+        Task { @MainActor in _ = await SocketFilter.setOption(option, on: on); busy = false; load() }
+    }
+
     @MainActor func readPF() {
         Task { @MainActor in
             let r = await SocketFilter.readPF()
@@ -66,10 +71,12 @@ struct FirewallTool: View {
                 if s.managed { VerdictLine(severity: .info, text: L.s("net.fw.managed", "This firewall is managed by your organisation; changes may be refused.")) }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                     card(L.s("net.fw.state", "Firewall"), s.enabled, L.s("net.fw.stateEx", "Blocks incoming connections to apps you have not allowed."))
-                    card(L.s("net.fw.blockAll", "Block all incoming connections"), s.blockAll, L.s("net.fw.blockAllEx", "Only basic services (DHCP, Bonjour, IPsec) get through; sharing services stop working."), invert: true)
+                    card(L.s("net.fw.blockAll", "Block all incoming connections"), s.blockAll, L.s("net.fw.blockAllEx", "Only basic services (DHCP, Bonjour, IPsec) get through; sharing services stop working."), invert: true,
+                         toggle: s.enabled == true && !s.managed ? .blockAll : nil)
                     card(L.s("net.fw.builtIn", "Allow built-in signed software"), s.allowBuiltIn, L.s("net.fw.builtInEx", "Apple's own apps may accept connections without asking."), invert: true)
                     card(L.s("net.fw.downloaded", "Allow downloaded signed software"), s.allowDownloaded, L.s("net.fw.downloadedEx", "Apps signed by a known developer may accept connections without asking."), invert: true)
-                    card(L.s("net.fw.stealth", "Stealth mode"), s.stealth, L.s("net.fw.stealthEx", "This Mac does not answer pings and port probes from the network."))
+                    card(L.s("net.fw.stealth", "Stealth mode"), s.stealth, L.s("net.fw.stealthEx", "This Mac does not answer pings and port probes from the network."),
+                         toggle: s.enabled == true && !s.managed ? .stealth : nil)
                 }
                 HStack {
                     if s.enabled == true {
@@ -141,7 +148,7 @@ struct FirewallTool: View {
         }
     }
 
-    private func card(_ title: String, _ value: Bool?, _ explanation: String, invert: Bool = false) -> some View {
+    private func card(_ title: String, _ value: Bool?, _ explanation: String, invert: Bool = false, toggle: SocketFilter.Option? = nil) -> some View {
         let sev: Severity = value == nil ? .notTested : (value! != invert ? .ok : .info)
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -150,6 +157,10 @@ struct FirewallTool: View {
                 if let v = value { StatusPill(v ? L.s("net.on", "On") : L.s("net.off", "Off"), severity: title == L.s("net.fw.state", "Firewall") && !v ? .warning : sev) }
             }
             Text(explanation).font(.caption).foregroundStyle(.secondary)
+            if let option = toggle, let v = value {
+                Button(v ? L.s("net.fw.turnOff", "Turn off") : L.s("net.fw.turnOn", "Turn on")) { store.setOption(option, on: !v) }
+                    .controlSize(.small).disabled(store.busy)
+            }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))

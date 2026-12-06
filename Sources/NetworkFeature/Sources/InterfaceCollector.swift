@@ -231,6 +231,11 @@ enum InterfaceCollector {
     }
 
     /// Reads every interface worth listing (physical ports, active tunnels). Blocking: call off the main thread.
+    /// `collect` off the calling thread (it reads CoreWLAN and may run ifconfig), for main-actor callers.
+    static func collectAsync(includeMedia: Bool = true) async -> [InterfaceInfo] {
+        await Task.detached(priority: .userInitiated) { collect(includeMedia: includeMedia) }.value
+    }
+
     static func collect(includeMedia: Bool = true) -> [InterfaceInfo] {
         let addrs = addresses()
         let sc = scInterfaces()

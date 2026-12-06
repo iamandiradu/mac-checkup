@@ -107,6 +107,8 @@ final class AppUsageStore: ObservableObject {
     private var timer: DispatchSourceTimer?
     private var stopWork: DispatchWorkItem?
     private let queue = DispatchQueue(label: "MacCheckup.appusage", qos: .utility)
+    /// Guards `history` and `remoteStats`, written on the sampler queue and read from the main thread.
+    private let dataLock = NSLock()
     private var previous: [AppTraffic] = []
     private var previousTime: Date?
     private var ended: [Int32: (AppNetRow, Date)] = [:]
@@ -127,7 +129,8 @@ final class AppUsageStore: ObservableObject {
     }
 
     func release(_ user: String) {
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
             self.users.remove(user)
             guard self.users.isEmpty else { return }
             let w = DispatchWorkItem { [weak self] in self?.stopTimer() }
@@ -221,7 +224,7 @@ final class AppUsageStore: ObservableObject {
 
             var h = history[p.pid] ?? RingBuffer(capacity: Self.historyCapacity)
             h.append((row.downBps, row.upBps))
-            history[p.pid] = h
+            dataLock.withLock { history[p.pid] = h }
             var rs = remoteStats[p.pid] ?? [:]
             for c in remotes {
                 let key = "\(c.proto)|\(c.remoteHost)|\(c.remotePort ?? 0)"
@@ -231,7 +234,7 @@ final class AppUsageStore: ObservableObject {
                                      bytesOut: max(c.bytesOut, prev?.bytesOut ?? 0), lastActivity: changed ? now : (prev?.lastActivity ?? now))
             }
             if rs.count > 400 { rs = Dictionary(uniqueKeysWithValues: rs.sorted { $0.value.lastActivity > $1.value.lastActivity }.prefix(400).map { ($0.key, $0.value) }) }
-            remoteStats[p.pid] = rs
+            dataLock.withLock { remoteStats[p.pid] = rs }
         }
         // short-lived processes stay as "ended" for a minute
         for row in lastRows where !row.ended {
@@ -242,7 +245,9 @@ final class AppUsageStore: ObservableObject {
             var e = entry.0; e.ended = true; e.downBps = 0; e.upBps = 0; e.connections = 0
             out.append(e)
         }
-        for pid in history.keys where !alive.contains(pid) && ended[pid] == nil { history[pid] = nil; remoteStats[pid] = nil }
+        dataLock.withLock {
+            for pid in history.keys where !alive.contains(pid) && ended[pid] == nil { history[pid] = nil; remoteStats[pid] = nil }
+        }
 
         lastRows = out
         ReverseDNS.shared.prefetch(out.compactMap { $0.busiest?.remoteHost })
@@ -284,7 +289,8 @@ final class AppUsageStore: ObservableObject {
 
     /// Combined history of several pids (detail window).
     func combinedHistory(pids: [Int32]) -> [(Double, Double)] {
-        let series = queue.sync { pids.compactMap { history[$0]?.elements } }
+        // a lock, not queue.sync: the sampler queue can be inside a nettop call for several seconds
+        let series = dataLock.withLock { pids.compactMap { history[$0]?.elements } }
         guard let longest = series.map(\.count).max(), longest > 0 else { return [] }
         return (0..<longest).map { i in
             var d = 0.0, u = 0.0
@@ -294,6 +300,6 @@ final class AppUsageStore: ObservableObject {
     }
 
     func remotes(pids: [Int32]) -> [RemoteStat] {
-        queue.sync { pids.flatMap { remoteStats[$0].map { Array($0.values) } ?? [] } }.sorted { $0.lastActivity > $1.lastActivity }
+        dataLock.withLock { pids.flatMap { remoteStats[$0].map { Array($0.values) } ?? [] } }.sorted { $0.lastActivity > $1.lastActivity }
     }
 }
