@@ -121,7 +121,7 @@ public struct LogPage: View {
                 .font(.callout).foregroundStyle(.secondary)
             if r.tooMany { Label(L.s("diag.log.tooMany", "More than {0} messages: only the newest are shown. Narrow the range or the filter.", LogScanner.eventCap), systemImage: "exclamationmark.circle").font(.callout) }
             if r.timeRanOut { Label(L.s("diag.log.timeRanOut", "Reading took too long, so older messages were skipped. Choose a shorter range to see them."), systemImage: "clock").font(.callout) }
-            if r.cancelled { Label(L.s("diag.log.cancelled", "The scan was stopped: the list is incomplete."), systemImage: "stop.circle").font(.callout) }
+            if r.cancelled { Label(L.s("diag.log.cancelledPartial", "The scan was stopped: the list is incomplete."), systemImage: "stop.circle").font(.callout) }
         }
     }
 

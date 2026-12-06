@@ -136,7 +136,7 @@ enum DiagnosticsReport {
         let sev = Severity.worst(inv.extensions.map(\.severity) + [.ok])
         return ReportSection(id: "diag.extensions", title: title, severity: sev,
                              summary: inv.problems.isEmpty ? L.s("diag.rep.extOK", "All extensions are working.") : L.s("diag.rep.extProblems", "{0} need attention.", inv.problems.count),
-                             table: ReportTable(headers: [L.s("diag.ext.name", "Name"), L.s("diag.ext.bundle", "Bundle ID"), L.s("diag.ext.version", "Version"), L.s("diag.ext.type", "Type"), L.s("diag.ext.state", "State")], rows: rows))
+                             table: ReportTable(headers: [L.s("diag.ext.name", "Name"), L.s("diag.rep.bundle", "Bundle ID"), L.s("diag.ext.version", "Version"), L.s("diag.ext.type", "Type"), L.s("diag.rep.state", "State")], rows: rows))
     }
 
     static func changesSection(_ recs: [ChangeRecord]) -> ReportSection {
