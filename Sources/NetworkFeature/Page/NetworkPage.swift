@@ -152,7 +152,7 @@ struct NetworkSettingsSheet: View {
                     }
                     Toggle(L.s("net.alerts.blocklist", "Contact with known malware control servers"),
                            isOn: Binding(get: { _ = bump; return NetSettings.alertBlocklist }, set: { alerts.setBlocklist($0); bump += 1 }))
-                    Text(L.s("net.alerts.footer", "While an alert is on, the per-app traffic monitor keeps running in the background (a little CPU). The malware list is downloaded from feodotracker.abuse.ch once a day, only while that alert is on."))
+                    Text(L.s("net.settings.alertsFooter", "While an alert is on, the per-app traffic monitor keeps running in the background (a little CPU). The malware list is downloaded from feodotracker.abuse.ch once a day, only while that alert is on."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section(L.s("net.settings.overview", "Overview")) {

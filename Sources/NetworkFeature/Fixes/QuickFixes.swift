@@ -178,7 +178,7 @@ final class QuickFixStore: ObservableObject {
         let script = QuickFixPlan.resetScript(backup: backup)
         let files = QuickFixPlan.resetFiles.map { "\(QuickFixPlan.sysConfigFolder)/\($0)" }
         guard Confirm.ask(title: L.s("net.fix.reset.title", "Reset network settings"),
-                          message: L.s("net.fix.reset.confirm", "Moves these files to a backup folder. macOS rebuilds them at the next restart: saved network locations, manual addresses, VPN-less service order and the list of known Wi-Fi networks are reset; you may need to re-enter Wi-Fi passwords. Needs a restart afterwards. You can undo it from Tools > History."),
+                          message: L.s("net.fix.reset.confirm", "Moves these files to a backup folder. macOS rebuilds them at the next restart: saved network locations, manual addresses, the service order and the list of known Wi-Fi networks are reset; you may need to re-enter Wi-Fi passwords. Needs a restart afterwards. You can undo it from Tools > History."),
                           details: files + [L.s("net.fix.reset.backup", "Backup: {0}", backup)],
                           confirmTitle: L.s("net.fix.reset.button", "Reset"), destructive: true) else { return }
         let key = "network.netreset"

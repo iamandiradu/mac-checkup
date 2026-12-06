@@ -79,7 +79,7 @@ struct WiFiSavedView: View {
                         HStack {
                             if let p = n.password {
                                 Text(p).font(.body.monospaced()).textSelection(.enabled)
-                                Button(L.s("net.copy", "Copy")) { NetUtil.copy(p); store.copiedNote = L.s("net.wifi.copied", "Password copied!") }.controlSize(.small)
+                                Button(L.s("net.copy", "Copy")) { NetUtil.copy(p); store.copiedNote = L.s("net.wifi.copied", "Password copied.") }.controlSize(.small)
                                 Button(L.s("net.hide", "Hide")) { store.hide(n.ssid) }.controlSize(.small)
                             } else if n.unavailable {
                                 Button(L.s("net.wifi.openPasswords", "Open Passwords › Wi-Fi")) { openPasswords() }.controlSize(.small)
