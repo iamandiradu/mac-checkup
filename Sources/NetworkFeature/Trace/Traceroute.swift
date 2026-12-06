@@ -105,11 +105,11 @@ final class TraceStore: ObservableObject {
     }
 
     var mapPoints: [MapPoint] {
-        let items = hops.compactMap { h -> (hop: Int, place: GeoPlaces.Place, target: Bool)? in
+        let items = hops.compactMap { h -> (hop: Int, place: GeoPlaces.Place, ms: Double?, target: Bool)? in
             guard let p = place(h) else { return nil }
-            return (h.index, p, h.address == destination)
+            return (h.index, p, h.avg, h.address == destination)
         }
-        return WorldMapView.merged(items)
+        return WorldMapView.merged(GeoPlaces.plausible(items).map { ($0.hop, $0.place, $0.target) })
     }
 
     var csvRows: [[String]] {

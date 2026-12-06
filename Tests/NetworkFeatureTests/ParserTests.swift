@@ -158,6 +158,19 @@ final class ParserTests: XCTestCase {
         XCTAssertNil(TraceParser.hop("traceroute to x"))
     }
 
+    func testAnycastPlacesAreMovedToNearbyHop() {
+        let buc = GeoPlaces.Place(lat: 44.43, lon: 26.10, label: "București", precise: true)
+        let sfo = GeoPlaces.Place(lat: 37.77, lon: -122.42, label: "San Francisco", precise: true)
+        let fra = GeoPlaces.Place(lat: 50.11, lon: 8.68, label: "Frankfurt", precise: true)
+        // 16 ms total: San Francisco cannot be true; Frankfurt at +35 ms is plausible
+        let out = GeoPlaces.plausible([(5, buc, 10, false), (6, sfo, 16, true), (7, fra, 45, false)])
+        XCTAssertEqual(out.map(\.moved), [false, true, false])
+        XCTAssertEqual(out[1].place, buc)
+        XCTAssertEqual(out[2].place, fra)
+        // a hop without a time is never moved
+        XCTAssertFalse(GeoPlaces.plausible([(1, buc, 10, false), (2, sfo, nil, false)])[1].moved)
+    }
+
     func testHopRoles() {
         let hops = [
             TraceHop(index: 1, address: "192.168.1.1", times: [1]),

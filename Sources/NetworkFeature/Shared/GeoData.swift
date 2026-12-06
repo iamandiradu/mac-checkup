@@ -208,6 +208,28 @@ enum GeoPlaces {
         return nil
     }
 
+    /// Anycast check (pure, unit-tested): a hop whose place cannot be true for its delay is moved to the first located hop.
+    /// Companies that answer from many cities under one address are listed at their head office (Cloudflare in San Francisco
+    /// while it answers from Bucharest in 16 ms). Light in fibre covers about 100 km per ms of round trip.
+    static func plausible(_ items: [(hop: Int, place: Place, ms: Double?, target: Bool)]) -> [(hop: Int, place: Place, target: Bool, moved: Bool)] {
+        var anchor: (place: Place, ms: Double)?
+        var out: [(hop: Int, place: Place, target: Bool, moved: Bool)] = []
+        for i in items {
+            var place = i.place
+            var moved = false
+            if let an = anchor, let ms = i.ms {
+                let reach = max(0, ms - an.ms) * 100 + 300
+                if km(an.place.lat, an.place.lon, place.lat, place.lon) > max(1000, reach * 1.5) {
+                    place = an.place
+                    moved = true
+                }
+            }
+            if anchor == nil, let m0 = i.ms { anchor = (place, m0) }
+            out.append((i.hop, place, i.target, moved))
+        }
+        return out
+    }
+
     /// Great-circle distance in km.
     static func km(_ lat1: Double, _ lon1: Double, _ lat2: Double, _ lon2: Double) -> Double {
         let r = Double.pi / 180, dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r
