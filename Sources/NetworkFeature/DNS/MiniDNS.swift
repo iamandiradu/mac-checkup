@@ -142,7 +142,8 @@ enum MiniDNS {
     }
 
     private static func udp(_ q: Data, server: String, timeout: TimeInterval) -> Data? {
-        guard var (ss, len, fam) = address(server, port: 53) else { return nil }
+        guard let addr = address(server, port: 53) else { return nil }
+        var ss = addr.0; let len = addr.1, fam = addr.2
         let fd = socket(fam, SOCK_DGRAM, IPPROTO_UDP)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
@@ -155,7 +156,8 @@ enum MiniDNS {
     }
 
     private static func tcp(_ q: Data, server: String, timeout: TimeInterval) -> Data? {
-        guard var (ss, len, fam) = address(server, port: 53) else { return nil }
+        guard let addr = address(server, port: 53) else { return nil }
+        var ss = addr.0; let len = addr.1, fam = addr.2
         let fd = socket(fam, SOCK_STREAM, IPPROTO_TCP)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
@@ -193,10 +195,23 @@ enum DigParser {
             if type == .mx, rest.count >= 2 { prio = Int(rest[0]); rest.removeFirst() }
             var value = rest.joined(separator: " ")
             if type == .txt {
-                value = rest.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }.joined()
+                value = quotedStrings(rest.joined(separator: " "))
             } else if value.hasSuffix(".") { value.removeLast() }
             return DNSRecord(name: name, type: type.rawValue, ttl: ttl, value: value, priority: prio)
         }
+    }
+
+    /// `"v=spf1 include:a" "-all"` -> the strings joined (dig splits long TXT records into several quoted parts).
+    static func quotedStrings(_ s: String) -> String {
+        guard s.contains("\"") else { return s }
+        var out = "", inside = false, escaped = false
+        for ch in s {
+            if escaped { out.append(ch); escaped = false; continue }
+            if ch == "\\" && inside { escaped = true; continue }
+            if ch == "\"" { inside.toggle(); continue }
+            if inside { out.append(ch) }
+        }
+        return out
     }
 }
 
