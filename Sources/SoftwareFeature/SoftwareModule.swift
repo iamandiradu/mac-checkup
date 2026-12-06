@@ -27,27 +27,11 @@ public enum SoftwareModule {
     }()
 }
 
-/// Entry view of the "background-items" page.
-public struct BackgroundItemsPage: View {
-    public init() {}
-    public var body: some View {
-        ScaffoldPlaceholder(title: L.s("core.page.background-items", "BackgroundItems"), schema: "docs/schemas/software.md")
-    }
-}
-
 /// Entry view of the "processes" page.
 public struct ProcessesPage: View {
     public init() {}
     public var body: some View {
         ScaffoldPlaceholder(title: L.s("core.page.processes", "Processes"), schema: "docs/schemas/software.md")
-    }
-}
-
-/// Entry view of the "login-items" page.
-public struct LoginItemsPage: View {
-    public init() {}
-    public var body: some View {
-        ScaffoldPlaceholder(title: L.s("core.page.login-items", "LoginItems"), schema: "docs/schemas/software.md")
     }
 }
 
