@@ -19,7 +19,7 @@ struct GeneralSection: View {
             } below: {
                 if loginState == .requiresApproval || loginError != nil {
                     Button(L.s("shell.login.openSettings", "Open Login Items settings")) { SettingsPane.open(SettingsPane.loginItems) }
-                        .buttonStyle(.link).font(.caption)
+                        .buttonStyle(.accentLink).font(.caption)
                 }
             }
 
@@ -130,7 +130,7 @@ struct LanguagePackList: View {
             }
             if !imported.isEmpty {
                 Button(L.s("shell.lang.openFolder", "Open language folder")) { DataFolder.open(AppPaths.languages) }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.accentLink).font(.caption)
             }
         }
         .padding(.leading, 38)

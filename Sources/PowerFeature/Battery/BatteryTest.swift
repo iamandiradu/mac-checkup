@@ -173,7 +173,7 @@ struct BatteryTestCard: View {
                     Text(L.s("power.test.collecting", "Collecting: the first result appears after a few minutes.")).foregroundStyle(.secondary)
                 }
                 if model.phase != .running {
-                    Button(L.s("power.test.discard", "Clear the test log")) { model.discard() }.buttonStyle(.link)
+                    Button(L.s("power.test.discard", "Clear the test log")) { model.discard() }.buttonStyle(.accentLink)
                 }
             }
         }

@@ -270,7 +270,7 @@ struct ServicesSummary: View {
                                 Text(Format.date(c.date, time: true)).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button(L.s("soft.bg.undo", "Undo")) { Task { await store.undo(c) } }.buttonStyle(.link).disabled(store.busy)
+                            Button(L.s("soft.bg.undo", "Undo")) { Task { await store.undo(c) } }.buttonStyle(.accentLink).disabled(store.busy)
                         }
                     }
                 }
@@ -279,7 +279,7 @@ struct ServicesSummary: View {
                 HStack {
                     Text(L.s("soft.bg.othersN", "{0} services not part of macOS · {1} running", nonApple.count, nonApple.filter(\.isRunning).count)).font(.callout)
                     Spacer()
-                    Button(L.s("soft.prob.show", "Show")) { store.view = .nonApple }.buttonStyle(.link)
+                    Button(L.s("soft.prob.show", "Show")) { store.view = .nonApple }.buttonStyle(.accentLink)
                 }
             }
         }
@@ -400,7 +400,7 @@ struct QuickSwitchesCard: View {
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Button(button, action: action).buttonStyle(.link)
+            Button(button, action: action).buttonStyle(.accentLink)
         }
     }
 }
@@ -446,7 +446,7 @@ struct UpdatesControlCard: View {
                         Button(L.s("soft.upd.saveScript", "Save restore script…")) {
                             if let url = UpdateControl.exportRestoreScript(current: s) { ReportExporter.reveal(url) }
                         }
-                        Button(L.s("soft.upd.open", "Software Update settings")) { SettingsPane.open(SettingsPane.softwareUpdate) }.buttonStyle(.link)
+                        Button(L.s("soft.upd.open", "Software Update settings")) { SettingsPane.open(SettingsPane.softwareUpdate) }.buttonStyle(.accentLink)
                     }
                     Text(L.s("soft.upd.scriptNote", "When you turn updates off, a restore script is also saved in /Library/Application Support/Mac Checkup, so updates can be turned back on without this app."))
                         .font(.caption2).foregroundStyle(.secondary)

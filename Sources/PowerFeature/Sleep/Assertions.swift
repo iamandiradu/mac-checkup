@@ -94,7 +94,7 @@ struct AwakeCard: View {
                         Text("\(AppNaming.friendly(a.process)) — \(a.name)").foregroundStyle(.secondary)
                         Text(L.s("power.awake.ignoredNote", "hidden — still stops sleep")).font(.caption).foregroundStyle(.secondary)
                         Spacer()
-                        Button(L.s("power.undo.confirm", "Undo")) { store.unhide(a) }.buttonStyle(.link)
+                        Button(L.s("power.undo.confirm", "Undo")) { store.unhide(a) }.buttonStyle(.accentLink)
                     }
                 }
             }
@@ -116,10 +116,10 @@ struct AwakeCard: View {
             .help("\(a.type) · pid \(a.pid)")
             Spacer()
             if let app, app.activationPolicy == .regular {
-                Button(L.s("power.action.open", "Open")) { PowerActions.open(pid: a.pid) }.buttonStyle(.link)
-                Button(L.s("power.action.quit", "Quit app")) { Task { await PowerActions.quit(pid: a.pid, name: name) } }.buttonStyle(.link)
+                Button(L.s("power.action.open", "Open")) { PowerActions.open(pid: a.pid) }.buttonStyle(.accentLink)
+                Button(L.s("power.action.quit", "Quit app")) { Task { await PowerActions.quit(pid: a.pid, name: name) } }.buttonStyle(.accentLink)
             }
-            Button(L.s("power.awake.hide", "Hide")) { store.hide(a) }.buttonStyle(.link)
+            Button(L.s("power.awake.hide", "Hide")) { store.hide(a) }.buttonStyle(.accentLink)
                 .help(L.s("power.awake.hideHelp", "Only hides it from this list. macOS still lets it stop sleep; there is no system setting to ignore a request."))
         }
     }
@@ -151,7 +151,7 @@ struct AwakeCard: View {
                 }
                 Spacer()
                 if !e.isSystem, e.date != nil {
-                    Button(L.s("power.action.cancelWake", "Cancel")) { Task { await PowerActions.cancel(e) } }.buttonStyle(.link)
+                    Button(L.s("power.action.cancelWake", "Cancel")) { Task { await PowerActions.cancel(e) } }.buttonStyle(.accentLink)
                 }
             }
         }

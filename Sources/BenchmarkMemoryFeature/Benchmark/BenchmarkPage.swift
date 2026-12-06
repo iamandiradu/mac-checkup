@@ -255,7 +255,7 @@ public struct BenchmarkPage: View {
                 Text(PreChecks.hint(t)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if t.id == .lowPower && !t.ok && monitor.state.hasBattery {
                     Button(L.s("bench.pre.batterySettings", "Battery settings")) { SettingsPane.open(SettingsPane.battery) }
-                        .buttonStyle(.link).font(.caption)
+                        .buttonStyle(.accentLink).font(.caption)
                 }
             }
             Spacer(minLength: 0)

@@ -213,7 +213,7 @@ struct MenuBarPopoverView: View {
                 Button(L.s("shell.menubar.open", "Open Mac Checkup")) { close(); CloseBehavior.showMainWindow() }
                     .keyboardShortcut(.defaultAction)
                 Button(L.s("shell.menubar.settings", "Menu bar settings…")) { close(); CloseBehavior.showMainWindow(page: .settings, target: "widget") }
-                    .buttonStyle(.link)
+                    .buttonStyle(.accentLink)
                 Spacer()
                 Button(L.s("shell.menubar.quit", "Quit")) { NSApp.terminate(nil) }
             }

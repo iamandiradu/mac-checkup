@@ -100,7 +100,7 @@ struct AppCard: View {
             HStack {
                 FactRow(L.s("soft.app.running", "Running now"), L.s("soft.app.processes", "{0} processes", pids.count))
                 Button(L.s("soft.prob.show", "Show")) { AppRouter.shared.navigate(to: .processes, target: "\(pids[0])") }
-                    .buttonStyle(.link)
+                    .buttonStyle(.accentLink)
             }
         }
     }
@@ -110,7 +110,7 @@ struct AppCard: View {
         if let items = detail?.loginItems, !items.isEmpty {
             HStack {
                 FactRow(L.s("soft.app.opensAtLogin", "Starts by itself"), L.s("soft.app.bgItems", "{0} background items", items.count))
-                Button(L.s("soft.prob.show", "Show")) { AppRouter.shared.navigate(to: .loginItems, target: items[0]) }.buttonStyle(.link)
+                Button(L.s("soft.prob.show", "Show")) { AppRouter.shared.navigate(to: .loginItems, target: items[0]) }.buttonStyle(.accentLink)
             }
         }
     }

@@ -230,7 +230,7 @@ struct UndoLink: View {
                 Image(systemName: "arrow.uturn.backward.circle").foregroundStyle(.secondary)
                 Text(L.s("power.undo.changed", "Changed by Mac Checkup ({0})", recs.count)).font(.caption).foregroundStyle(.secondary)
                 Button(L.s("power.undo.confirm", "Undo")) { Task { await PowerActions.undo(recs) } }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.accentLink).font(.caption)
             }
             .help(recs.map { "\($0.title): \($0.original.stringValue ?? "?") → \($0.applied.stringValue ?? "?")" }.joined(separator: "\n"))
         }

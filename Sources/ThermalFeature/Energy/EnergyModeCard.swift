@@ -30,14 +30,14 @@ struct EnergyModeCard: View {
                             if store.hasRecord(source) {
                                 Text(store.isTemporary(source) ? L.s("thermal.energy.tag.temp", "until quit") : L.s("thermal.energy.tag.perm", "permanent"))
                                     .font(.caption).foregroundStyle(.secondary)
-                                Button(L.s("thermal.energy.undo", "Undo")) { store.undo(source) }.buttonStyle(.link)
+                                Button(L.s("thermal.energy.undo", "Undo")) { store.undo(source) }.buttonStyle(.accentLink)
                             }
                         }
                     }
                     if store.lastFailed {
                         HStack {
                             Text(L.s("thermal.energy.failed", "The energy mode did not change. You can set it in System Settings.")).font(.callout).foregroundStyle(.secondary)
-                            Button(L.s("thermal.energy.open", "Open Battery settings")) { SettingsPane.open(SettingsPane.battery) }.buttonStyle(.link)
+                            Button(L.s("thermal.energy.open", "Open Battery settings")) { SettingsPane.open(SettingsPane.battery) }.buttonStyle(.accentLink)
                         }
                     }
                     if store.busy { ProgressView().controlSize(.small) }

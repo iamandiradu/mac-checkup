@@ -16,7 +16,7 @@ struct SystemCard: View {
         SectionCard(L.s("dash.sys.title", "System"),
                     accessory: {
                         Button(L.s("dash.sys.more", "System Information")) { AppRouter.shared.navigate(to: .systemInfo) }
-                            .buttonStyle(.link).font(.caption)
+                            .buttonStyle(.accentLink).font(.caption)
                     }) {
             if let facts {
                 content(facts)

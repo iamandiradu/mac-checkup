@@ -182,7 +182,7 @@ struct CleanupCard: View {
                             .font(.caption).foregroundStyle(Color.orange)
                     }
                 } else {
-                    Button(L.s("diag.hib.advanced", "Advanced…")) { showAdvanced = true }.buttonStyle(.link).font(.caption)
+                    Button(L.s("diag.hib.advanced", "Advanced…")) { showAdvanced = true }.buttonStyle(.accentLink).font(.caption)
                 }
             }
             if let hibMessage { Text(hibMessage).font(.caption) }

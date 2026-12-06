@@ -279,7 +279,7 @@ struct DiagnoseTool: View {
                                     if let d = s.detail { Text(d).font(.caption).foregroundStyle(s.state == .skipped ? .secondary : .primary).multilineTextAlignment(.trailing) }
                                     if (s.id == "router" || s.id == "internet"), let d = s.detail, let host = d.split(separator: " ").first, s.state != .skipped {
                                         Button(L.s("net.diag.monitor", "Monitor →")) { NetworkStore.shared.open(.ping, target: String(host)) }
-                                            .buttonStyle(.link).font(.caption)
+                                            .buttonStyle(.accentLink).font(.caption)
                                     }
                                 }
                             }

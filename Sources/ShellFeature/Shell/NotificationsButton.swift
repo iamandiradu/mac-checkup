@@ -42,10 +42,10 @@ struct NotificationsPopover: View {
                 Text(L.s("shell.toolbar.notifications", "Notifications")).font(.headline)
                 Spacer()
                 if hub.unreadCount > 0 {
-                    Button(L.s("shell.notif.markRead", "Mark all read")) { hub.markAllRead() }.buttonStyle(.link)
+                    Button(L.s("shell.notif.markRead", "Mark all read")) { hub.markAllRead() }.buttonStyle(.accentLink)
                 }
                 if !hub.items.isEmpty {
-                    Button(L.s("shell.notif.clear", "Clear")) { hub.clear() }.buttonStyle(.link)
+                    Button(L.s("shell.notif.clear", "Clear")) { hub.clear() }.buttonStyle(.accentLink)
                 }
             }
             .padding(12)
@@ -77,7 +77,7 @@ struct NotificationsPopover: View {
                 Button(L.s("shell.notif.settings", "Alert settings…")) {
                     close(); AppRouter.shared.navigate(to: .settings, target: "alerts")
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.accentLink)
                 Spacer()
             }
             .padding(10)

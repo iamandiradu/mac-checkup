@@ -135,10 +135,10 @@ struct SpaceTab: View {
     @ViewBuilder func folders(_ res: SpaceScanResult) -> some View {
         let current = path.last ?? res.root
         HStack(spacing: 4) {
-            Button(res.root.name) { path = []; selected = nil }.buttonStyle(.link)
+            Button(res.root.name) { path = []; selected = nil }.buttonStyle(.accentLink)
             ForEach(Array(path.enumerated()), id: \.offset) { i, n in
                 Text("›").foregroundStyle(.secondary)
-                Button(n.name) { path = Array(path.prefix(i + 1)); selected = nil }.buttonStyle(.link)
+                Button(n.name) { path = Array(path.prefix(i + 1)); selected = nil }.buttonStyle(.accentLink)
             }
             Spacer()
         }

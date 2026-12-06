@@ -53,7 +53,7 @@ struct ComponentRow: View {
             if sensorsUnavailable && (model.kind == .cpu || model.kind == .gpu) {
                 StatusPill(L.s("dash.status.noSensor", "No sensor data"), severity: .notTested)
                 Button(L.s("dash.sensors.settings", "Sensor settings")) { AppRouter.shared.navigate(to: .settings, target: "advanced") }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.accentLink).font(.caption)
             } else {
                 StatusPill(model.status.text, severity: model.status.severity)
             }

@@ -77,6 +77,9 @@ struct AppEnvironment: ViewModifier {
             .environment(\.theme, theme)
             .environment(\.locale, language.locale)
             .tint(theme.accent)
+            // Color.accentColor (used by many views) ignores .tint; this deprecated modifier is the one
+            // that makes it follow the accent chosen in Settings.
+            .accentColor(theme.accent)
             .preferredColorScheme(s.theme == .system ? nil : (s.theme == .dark ? .dark : .light))
             .id(language.current)
             .background(Color.clear.id(systemColors))
@@ -109,17 +112,36 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding(get: { router.selectedPage }, set: { if let p = $0 { router.selectedPage = p } })) {
+            // Selection is drawn by the app, not by List: the native sidebar highlight always uses the
+            // system accent colour and ignores the accent chosen in Settings.
+            List {
                 ForEach(SidebarGroup.allCases, id: \.self) { group in
                     let pages = filtered(registry.pages(in: group))
                     if !pages.isEmpty {
                         Section(group.title) {
-                            ForEach(pages) { page in sidebarRow(page).tag(page.id) }
+                            ForEach(pages) { page in
+                                let selected = page.id == router.selectedPage
+                                Button { router.selectedPage = page.id } label: {
+                                    sidebarRow(page).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(selected ? AnyShapeStyle(Color.white) : AnyShapeStyle(.primary))
+                                .tint(selected ? Color.white : nil)
+                                .listRowBackground(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.clear))
+                                        .padding(.horizontal, 10)
+                                )
+                            }
                         }
                     }
                 }
             }
             .listStyle(.sidebar)
+            .focusable()
+            .focusEffectDisabled()
+            .onKeyPress(.upArrow) { moveSelection(-1); return .handled }
+            .onKeyPress(.downArrow) { moveSelection(1); return .handled }
             .searchable(text: $router.searchText, placement: .sidebar, prompt: L.s("core.app.search", "Search"))
             .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
         } detail: {
@@ -151,6 +173,14 @@ struct RootView: View {
             router.windowOpener = { id, value in openWindow(id: "aux", value: AuxWindowRef(id: id, value: value)) }
         }
         .onExitCommand { router.requestCancel() }
+    }
+
+    /// Up/down arrows move through the visible sidebar pages, as the native selection did.
+    private func moveSelection(_ step: Int) {
+        let visible = SidebarGroup.allCases.flatMap { filtered(registry.pages(in: $0)) }.map(\.id)
+        guard !visible.isEmpty else { return }
+        let i = visible.firstIndex(of: router.selectedPage) ?? 0
+        router.selectedPage = visible[min(max(i + step, 0), visible.count - 1)]
     }
 
     private func filtered(_ pages: [PageDescriptor]) -> [PageDescriptor] {

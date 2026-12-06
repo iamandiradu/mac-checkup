@@ -100,7 +100,7 @@ public struct ProcessesPage: View {
                 Text(s.map { Format.rate($0.netDownBps + $0.netUpBps) } ?? "").font(.title3.monospacedDigit())
                 Sparkline(values: zip(hub.history(.netDownBps, last: 60), hub.history(.netUpBps, last: 60)).map { a, b in (a ?? 0) + (b ?? 0) }).frame(height: 28)
                 Button(L.s("soft.proc.netApps", "Per app: Network > Apps")) { AppRouter.shared.navigate(to: .network, target: "apps") }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.accentLink).font(.caption)
             }
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.07)))

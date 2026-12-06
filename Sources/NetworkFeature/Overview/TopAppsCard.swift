@@ -34,7 +34,7 @@ struct TopAppsCard: View {
         let total = active.reduce(0) { $0 + $1.connections }
         SectionCard(L.s("net.top.title", "Active connections"),
                     subtitle: L.s("net.top.subtitle", "{0} apps · {1} connections", active.count, total),
-                    accessory: { Button(L.s("net.top.all", "All apps →")) { NetworkStore.shared.open(.apps) }.buttonStyle(.link) }) {
+                    accessory: { Button(L.s("net.top.all", "All apps →")) { NetworkStore.shared.open(.apps) }.buttonStyle(.accentLink) }) {
             if store.lastUpdate == nil {
                 StateView(.loading(L.s("net.top.loading", "Reading connections…")))
             } else if active.isEmpty {

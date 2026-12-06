@@ -249,7 +249,7 @@ struct DevSelfTestTab: View {
                 } else if let url = model.pageResult {
                     HStack {
                         Text(url.lastPathComponent).font(.caption.monospaced())
-                        Button(L.s("shell.common.showInFinder", "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.link)
+                        Button(L.s("shell.common.showInFinder", "Show in Finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }.buttonStyle(.accentLink)
                     }
                 }
             }

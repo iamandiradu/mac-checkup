@@ -67,11 +67,11 @@ public struct NetworkPage: View {
         case .speed:
             VStack(alignment: .leading, spacing: 10) {
                 SpeedTool()
-                Button(L.s("net.page.lanSpeedLink", "LAN speed test between two Macs →")) { net.tool = .lanSpeed }.buttonStyle(.link)
+                Button(L.s("net.page.lanSpeedLink", "LAN speed test between two Macs →")) { net.tool = .lanSpeed }.buttonStyle(.accentLink)
             }
         case .lanSpeed:
             VStack(alignment: .leading, spacing: 10) {
-                Button(L.s("net.page.backToSpeed", "← Internet speed test")) { net.tool = .speed }.buttonStyle(.link)
+                Button(L.s("net.page.backToSpeed", "← Internet speed test")) { net.tool = .speed }.buttonStyle(.accentLink)
                 LANSpeedTool()
             }
         case .ping: PingTool()

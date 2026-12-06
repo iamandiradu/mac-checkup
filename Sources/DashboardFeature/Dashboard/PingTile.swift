@@ -15,7 +15,7 @@ struct PingTile: View {
                 Text(L.s("dash.ping.invalid", "The ping host in Settings is not a valid name or address."))
                     .font(.caption).foregroundStyle(.secondary)
                 Button(L.s("dash.ping.settings", "Open Settings")) { AppRouter.shared.navigate(to: .settings, target: "general") }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.accentLink).font(.caption)
             } else if st.sent == 0 {
                 StateView(.loading(L.s("dash.ping.waiting", "Measuring…"))).frame(height: 70)
             } else {

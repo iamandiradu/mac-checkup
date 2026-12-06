@@ -58,7 +58,7 @@ struct SettingRow<Control: View, Below: View>: View {
                                     .help(L.s("shell.settings.changedHelp", "Changed from the default"))
                                 if let onReset {
                                     Button(L.s("shell.settings.default", "Default"), action: onReset)
-                                        .buttonStyle(.link).font(.caption)
+                                        .buttonStyle(.accentLink).font(.caption)
                                         .help(L.s("shell.settings.defaultHelp", "Restore the default value"))
                                 }
                             }

@@ -85,7 +85,7 @@ struct WelcomeNoticeView: View {
             }
             HStack {
                 Button(L.s("shell.welcome.features", "What Mac Checkup can do")) { AppRouter.shared.openWindow(id: "features") }
-                    .buttonStyle(.link)
+                    .buttonStyle(.accentLink)
                 Spacer()
                 Button(L.s("shell.welcome.ok", "Got it")) { finish(); dismiss() }
                     .keyboardShortcut(.defaultAction)

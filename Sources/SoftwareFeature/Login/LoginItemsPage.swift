@@ -302,7 +302,7 @@ struct LoginSummary: View {
                                            details: broken.map(\.name), confirmTitle: L.s("soft.bg.removeBtn", "Remove")) {
                                 Task { await store.cleanBroken() }
                             }
-                        }.buttonStyle(.link)
+                        }.buttonStyle(.accentLink)
                     }
                 }
             }
@@ -321,7 +321,7 @@ struct LoginSummary: View {
                         HStack {
                             Text(c.title).font(.callout)
                             Spacer()
-                            Button(L.s("soft.bg.undo", "Undo")) { Task { _ = await ChangeJournal.shared.revert(c.id); store.load() } }.buttonStyle(.link)
+                            Button(L.s("soft.bg.undo", "Undo")) { Task { _ = await ChangeJournal.shared.revert(c.id); store.load() } }.buttonStyle(.accentLink)
                         }
                     }
                 }
@@ -366,7 +366,7 @@ struct BootTimeCard: View {
             HStack {
                 if boot.readingLog { ProgressView().controlSize(.small) }
                 Button(L.s("soft.boot.readLog", "Read earlier starts from the system log")) { Task { await boot.readFromLog() } }
-                    .disabled(boot.readingLog).buttonStyle(.link)
+                    .disabled(boot.readingLog).buttonStyle(.accentLink)
                 if let m = boot.logMessage { Text(m).font(.caption).foregroundStyle(.secondary) }
             }
             Text(L.s("soft.boot.note", "The time before the Apple logo (firmware) cannot be measured."))

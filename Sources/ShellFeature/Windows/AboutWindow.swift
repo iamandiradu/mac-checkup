@@ -43,7 +43,7 @@ struct UpdateStatusLine: View {
                     }
                     if let url = URL(string: rel.url), !rel.url.isEmpty {
                         Button(L.s("shell.update.openPage", "Open the release page")) { NSWorkspace.shared.open(url) }
-                            .buttonStyle(.link)
+                            .buttonStyle(.accentLink)
                     }
                 }
             case .failed(let msg):

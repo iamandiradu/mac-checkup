@@ -142,7 +142,7 @@ struct ToastContent: View {
                 Button(L.s("shell.common.showInFinder", "Show in Finder")) {
                     NSWorkspace.shared.activateFileViewerSelecting([url]); toast.dismiss()
                 }
-                .buttonStyle(.link)
+                .buttonStyle(.accentLink)
             }
         }
         .padding(12)

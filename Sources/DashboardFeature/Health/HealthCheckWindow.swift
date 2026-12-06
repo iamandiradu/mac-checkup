@@ -172,7 +172,7 @@ public struct HealthCheckWindow: View {
             }
             if problems.count > 4 {
                 Button(showAllProblems ? L.s("dash.health.less", "Show less") : L.s("core.more", "+{0} more", problems.count - 4)) { showAllProblems.toggle() }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.accentLink).font(.caption)
             }
         }
     }

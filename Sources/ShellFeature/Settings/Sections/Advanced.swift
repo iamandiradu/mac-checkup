@@ -83,7 +83,7 @@ struct AdvancedSection: View {
             } below: {
                 if src.safeMode {
                     Button(L.s("shell.safe.retry", "Try sensors again")) { StartupNotices.shared.showSafeModeNotice() }
-                        .buttonStyle(.link).font(.caption).padding(.leading, 38)
+                        .buttonStyle(.accentLink).font(.caption).padding(.leading, 38)
                 }
             }
 

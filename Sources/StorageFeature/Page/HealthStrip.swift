@@ -59,7 +59,7 @@ struct HealthStrip: View {
                         StorageStore.shared.selectedDiskID = disk.id
                         StorageStore.shared.tab = .smart
                     }
-                    .buttonStyle(.link).font(.caption)
+                    .buttonStyle(.accentLink).font(.caption)
                 }
                 .frame(minWidth: 200, alignment: .leading)
                 Divider()

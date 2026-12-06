@@ -42,7 +42,7 @@ struct HistoryCard: View {
                     ForEach(showAll ? rows : Array(rows.prefix(History.collapsedCount))) { r in row(r) }
                     if rows.count > History.collapsedCount {
                         Button(showAll ? L.s("diag.hist.less", "Show less") : L.s("diag.hist.all", "Show all ({0})", rows.count)) { showAll.toggle() }
-                            .buttonStyle(.link)
+                            .buttonStyle(.accentLink)
                     }
                 }
                 if let m = message { Text(m).font(.callout).foregroundStyle(.secondary) }

@@ -65,7 +65,7 @@ struct WidgetTraySection: View {
                             Text(L.s("shell.widget.opacity", "Opacity")).foregroundStyle(.secondary)
                             Slider(value: ShellPrefs.widgetOpacity.binding, in: 0.4...1).frame(width: 140)
                             Button(L.s("shell.widget.resetPosition", "Reset position")) { ShellRuntime.shared.widget.resetPosition() }
-                                .buttonStyle(.link)
+                                .buttonStyle(.accentLink)
                         }
                     }
                     .font(.caption)

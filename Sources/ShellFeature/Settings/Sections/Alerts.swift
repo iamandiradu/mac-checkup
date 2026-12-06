@@ -47,7 +47,7 @@ struct AlertsSection: View {
                         title: L.s("shell.alerts.testTitle", "Mac Checkup notifications work"),
                         body: L.s("shell.alerts.testBody", "This is how an alert will look.")), force: true)
                 }
-                .buttonStyle(.link).font(.caption).padding(.leading, 38)
+                .buttonStyle(.accentLink).font(.caption).padding(.leading, 38)
             }
 
             SettingRow("hideRepeated", symbol: "bell.slash",

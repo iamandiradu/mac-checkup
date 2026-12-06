@@ -23,7 +23,7 @@ struct SensorsSection: View {
                         Text(SensorLogger.fileURL(for: Date()).path).font(.caption.monospaced()).foregroundStyle(.secondary)
                             .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Button(L.s("shell.common.openFolder", "Open folder")) { NSWorkspace.shared.open(AppPaths.logs) }
-                            .buttonStyle(.link)
+                            .buttonStyle(.accentLink)
                     }
                 }
                 .font(.caption).padding(.leading, 38)
@@ -42,7 +42,7 @@ struct SensorsSection: View {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(SensorSharing.fileURL.path, forType: .string)
                         }
-                        .buttonStyle(.link)
+                        .buttonStyle(.accentLink)
                     }
                     .font(.caption).padding(.leading, 38)
                 }

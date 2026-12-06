@@ -266,3 +266,28 @@ public enum Confirm {
         alert.runModal()
     }
 }
+
+/// Link-looking button in the accent colour chosen in Settings (the system `.link` style is always blue).
+public struct AccentLinkButtonStyle: ButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View {
+        AccentLink(configuration: configuration)
+    }
+    private struct AccentLink: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+        var body: some View {
+            configuration.label
+                .foregroundStyle(.tint)
+                .underline(hovering && isEnabled)
+                .opacity(!isEnabled ? 0.45 : (configuration.isPressed ? 0.6 : 1))
+                .contentShape(Rectangle())
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+public extension ButtonStyle where Self == AccentLinkButtonStyle {
+    static var accentLink: AccentLinkButtonStyle { AccentLinkButtonStyle() }
+}

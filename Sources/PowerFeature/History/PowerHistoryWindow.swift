@@ -206,9 +206,9 @@ struct PowerHistoryView: View {
                     Button(f.title) { filter = f }
                         .buttonStyle(.bordered).tint(filter == f ? .accentColor : .secondary)
                 }
-                if filter != .all { Button(L.s("power.hist.clearFilter", "Clear filter")) { filter = .all }.buttonStyle(.link) }
+                if filter != .all { Button(L.s("power.hist.clearFilter", "Clear filter")) { filter = .all }.buttonStyle(.accentLink) }
                 Spacer()
-                Button(sortNewest ? L.s("power.hist.newest", "Newest first") : L.s("power.hist.oldest", "Oldest first")) { sortNewest.toggle() }.buttonStyle(.link)
+                Button(sortNewest ? L.s("power.hist.newest", "Newest first") : L.s("power.hist.oldest", "Oldest first")) { sortNewest.toggle() }.buttonStyle(.accentLink)
             }
             if rows.isEmpty { StateView(.empty(L.s("power.hist.noneFiltered", "No events match this filter."))) }
             else { eventTable(Array(rows.prefix(1000))) }

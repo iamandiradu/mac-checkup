@@ -170,7 +170,7 @@ struct FanCard: View {
         SectionCard(L.s("thermal.fans.title", "Fans"), subtitle: manual ? L.s("thermal.fans.manual", "Manual control active") : nil, accessory: {
             if hasFans {
                 Button(L.s("thermal.fans.control", "Fan control…")) { AppRouter.shared.openWindow(id: "fan-control") }
-                    .buttonStyle(.link)
+                    .buttonStyle(.accentLink)
             }
         }) {
             if fans.isEmpty {
