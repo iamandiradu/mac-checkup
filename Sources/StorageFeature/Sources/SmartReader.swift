@@ -1,8 +1,8 @@
 import Foundation
 import CheckupCore
 
-/// Chooses the best SMART source per disk: the NVMe SMART plug-in, then smartctl (when installed), then the
-/// SMART dictionary `diskutil info` exposes, then the pass/fail status only.
+/// Chooses the best SMART source per disk: the NVMe SMART plug-in, the ATA SMART plug-in, then smartctl (when
+/// installed), then the SMART dictionary `diskutil info` exposes, then the pass/fail status only.
 public enum SmartReader {
     public static let smartctlCandidates = ["/opt/homebrew/bin/smartctl", "/usr/local/bin/smartctl",
                                             "/opt/homebrew/sbin/smartctl", "/usr/local/sbin/smartctl"]
@@ -32,6 +32,7 @@ public enum SmartReader {
     /// Fills `smart` for every disk (blocking; call off the main thread).
     public static func enrich(_ disks: inout [PhysicalDisk]) {
         let nvme = NVMeSMARTReader.readAll()
+        let ata = ATASMARTReader.readAll()
         let hasSmartctl = smartctlPath != nil
         for i in disks.indices {
             let id = disks[i].id
@@ -45,7 +46,13 @@ public enum SmartReader {
                     s.selfTest = SelfTestInfo(supported: ident.supportsSelfTest && hasSmartctl)
                 }
                 disks[i].smart = s
+            } else if var s = ata[id] {
+                if s.overallOK == nil { s.overallOK = diskutilSmart?.overallOK }
+                if disks[i].serial == nil { disks[i].serial = s.serial }
+                if disks[i].firmware == nil { disks[i].firmware = s.firmware }
+                disks[i].smart = s
             }
+            if disks[i].smart?.source == .ataInterface { continue }   // complete data and self-tests without smartctl
             // smartctl: external drives without NVMe data, or any drive for self-test support
             let needsSmartctl = disks[i].smart?.hasDetail != true || !disks[i].isInternal
             if hasSmartctl && needsSmartctl {
@@ -65,9 +72,40 @@ public enum SmartReader {
         }
     }
 
-    // MARK: Self-tests (smartctl only)
+    /// Fresh reading of one disk from the same source as `current` (surface-scan watchdog). Blocking.
+    public static func readFresh(bsd: String, current: SmartData?, usb: Bool) -> SmartData? {
+        guard DiskutilParser.isWholeDiskName(bsd) else { return nil }
+        switch current?.source {
+        case .nvmeInterface?: return NVMeSMARTReader.read(bsd: bsd)
+        case .ataInterface?: return ATASMARTReader.read(bsd: bsd)
+        case .smartctl?: return smartctl(bsd: bsd, usb: usb).data
+        case .diskutil?:
+            let r = CommandRunner.runSync("/usr/sbin/diskutil", ["info", "-plist", bsd], timeout: 10)
+            return r.ok ? DiskutilParser.wholeDisk(Data(r.stdout.utf8))?.smart : nil
+        default: return nil
+        }
+    }
 
-    public enum SelfTestKind: String { case short, long }
+    // MARK: Self-tests (ATA plug-in, else smartctl)
+
+    /// True when the self-test runs through the ATA SMART plug-in (no smartctl needed).
+    public static func usesPlugInSelfTest(_ s: SmartData?) -> Bool {
+        s?.source == .ataInterface && s?.selfTest?.supported == true
+    }
+
+    /// Starts a self-test through the ATA SMART plug-in.
+    public static func startPlugInSelfTest(bsd: String, kind: SelfTestKind) async -> Bool {
+        guard DiskutilParser.isWholeDiskName(bsd) else { return false }
+        return await Task.detached(priority: .utility) { ATASMARTReader.startSelfTest(bsd: bsd, extended: kind == .long) }.value
+    }
+
+    /// Self-test status through the ATA SMART plug-in.
+    public static func plugInSelfTestStatus(bsd: String) async -> SelfTestInfo? {
+        guard DiskutilParser.isWholeDiskName(bsd) else { return nil }
+        return await Task.detached(priority: .utility) { ATASMARTReader.read(bsd: bsd)?.selfTest }.value
+    }
+
+    public enum SelfTestKind: String, Sendable { case short, long }
 
     /// Starts a self-test. Unprivileged first; on a permission error the caller may retry through runAdmin.
     public static func startSelfTest(bsd: String, kind: SelfTestKind) async -> CommandResult {

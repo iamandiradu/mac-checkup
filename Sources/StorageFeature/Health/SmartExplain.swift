@@ -196,6 +196,33 @@ public enum SmartExplain {
         return rows
     }
 
+    /// Plain meaning of one NVMe error-log entry (status code type / status code from the NVMe base specification).
+    public static func errorEntry(_ e: NVMeErrorEntry) -> String {
+        switch (e.statusCodeType, e.statusCode) {
+        case (0, 0x01): return L.s("storage.errlog.opcode", "The drive did not know a command it was sent (harmless).")
+        case (0, 0x02): return L.s("storage.errlog.field", "A command asked for something the drive does not support (harmless).")
+        case (0, 0x04): return L.s("storage.errlog.transfer", "A data transfer between Mac and drive failed.")
+        case (0, 0x06): return L.s("storage.errlog.internal", "The drive reported an internal error.")
+        case (0, 0x07), (0, 0x08): return L.s("storage.errlog.aborted", "A command was cancelled before it finished.")
+        case (0, 0x80): return L.s("storage.errlog.range", "A command pointed outside the drive's capacity.")
+        case (1, _): return L.s("storage.errlog.cmd-specific", "A command was turned down for a command-specific reason (usually harmless).")
+        case (2, 0x80): return L.s("storage.errlog.write-fault", "Write fault: data could not be written to the flash.")
+        case (2, 0x81): return L.s("storage.errlog.unrecovered", "Unrecovered read error: data could not be read back.")
+        case (2, 0x82), (2, 0x83), (2, 0x84): return L.s("storage.errlog.integrity", "Data failed its integrity check inside the drive.")
+        case (2, 0x86): return L.s("storage.errlog.denied", "Access to a protected area was refused.")
+        case (2, _): return L.s("storage.errlog.media-other", "Media or data integrity error.")
+        case (3, _): return L.s("storage.errlog.path", "A transfer path error (cable, enclosure or controller).")
+        default: return L.s("storage.errlog.other", "Other error reported by the drive.")
+        }
+    }
+
+    /// Technical line of an error-log entry (secondary text).
+    public static func errorEntryDetail(_ e: NVMeErrorEntry) -> String {
+        var parts = ["#\(e.errorCount)", String(format: "SCT %d SC 0x%02X", e.statusCodeType, e.statusCode), "SQ \(e.submissionQueue) CID \(e.commandID)"]
+        if let lba = e.lba { parts.append("LBA \(lba)") }
+        return parts.joined(separator: " · ")
+    }
+
     /// "All 14 values within limits" / "2 of 14 values need attention".
     public static func summary(_ rows: [SmartRow]) -> String {
         let bad = rows.filter { $0.status >= .warning }.count

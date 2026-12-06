@@ -44,6 +44,19 @@ public enum SmartctlParser {
             if let tc = n["thermal_temp1_transition_count"].flatMap(num) { s.throttleLightCount = tc }
             if let tc = n["thermal_temp2_transition_count"].flatMap(num) { s.throttleHeavyCount = tc }
         }
+        if let table = (root["nvme_error_information_log"] as? [String: Any])?["table"] as? [[String: Any]] {
+            let entries: [NVMeErrorEntry] = table.compactMap { e in
+                guard let count = e["error_count"].flatMap(num), count > 0 else { return nil }
+                let st = e["status_field"] as? [String: Any]
+                let lba = (e["lba"] as? [String: Any])?["value"].flatMap(num) ?? e["lba"].flatMap(num)
+                let ns = e["nsid"].flatMap(num)
+                return NVMeErrorEntry(errorCount: UInt64(count), submissionQueue: Int(e["submission_queue_id"].flatMap(num) ?? 0),
+                                      commandID: Int(e["command_id"].flatMap(num) ?? 0),
+                                      statusCodeType: Int(st?["status_code_type"].flatMap(num) ?? 0), statusCode: Int(st?["status_code"].flatMap(num) ?? 0),
+                                      lba: lba.flatMap { $0 > 0 ? UInt64($0) : nil }, namespace: ns.flatMap { $0 > 0 && $0 < 0xFFFF_FFFF ? Int($0) : nil })
+            }
+            s.errorLog = entries.sorted { $0.errorCount > $1.errorCount }
+        }
         if let table = ataTable {
             s.attributes = table.compactMap { a in
                 guard let id = a["id"].flatMap(num) else { return nil }

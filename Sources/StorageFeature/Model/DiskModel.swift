@@ -87,6 +87,8 @@ public enum SmartSource: String, Codable, Sendable {
     case nvmeInterface
     /// `diskutil info` SMART dictionary (the same NVMe log, exposed by macOS).
     case diskutil
+    /// IOATASMARTInterface plug-in (SATA drives on an AHCI controller, e.g. in a Thunderbolt enclosure).
+    case ataInterface
     /// smartctl JSON (external SATA via SAT, USB bridges, self-tests).
     case smartctl
     /// Only the pass/fail SMART status from system_profiler / diskutil.
@@ -117,6 +119,26 @@ public struct SelfTestInfo: Codable, Equatable, Sendable {
     public var lastResult: String?
     public var lastResultPassed: Bool?
     public var lastResultHours: Int?
+}
+
+/// One entry of the NVMe error information log (log page 0x01, 64 bytes per entry).
+public struct NVMeErrorEntry: Codable, Equatable, Sendable {
+    /// Running error count of the controller (unique per entry).
+    public var errorCount: UInt64
+    public var submissionQueue: Int
+    public var commandID: Int
+    /// Status Code Type (bits 9–11 of the status field).
+    public var statusCodeType: Int
+    /// Status Code (bits 1–8 of the status field).
+    public var statusCode: Int
+    public var lba: UInt64?
+    public var namespace: Int?
+    public init(errorCount: UInt64, submissionQueue: Int, commandID: Int, statusCodeType: Int, statusCode: Int, lba: UInt64? = nil, namespace: Int? = nil) {
+        self.errorCount = errorCount; self.submissionQueue = submissionQueue; self.commandID = commandID
+        self.statusCodeType = statusCodeType; self.statusCode = statusCode; self.lba = lba; self.namespace = namespace
+    }
+    /// Media and data integrity errors (status code type 2): the entries that point at the flash itself.
+    public var isMediaError: Bool { statusCodeType == 2 }
 }
 
 /// Health data of one disk. Every field is optional: unreadable values are hidden, never invented.
@@ -151,6 +173,8 @@ public struct SmartData: Codable, Equatable, Sendable {
     public var firmware: String?
     public var nvmeVersion: String?
     public var selfTest: SelfTestInfo?
+    /// NVMe error information log (log page 0x01), newest first, when the drive returns it.
+    public var errorLog: [NVMeErrorEntry]?
     /// Why only part of the data is available (smartctl's own message, "basic status only").
     public var limitation: String?
 

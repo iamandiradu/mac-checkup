@@ -45,6 +45,33 @@ public enum NVMeLogParser {
         return s
     }
 
+    static func u64(_ b: [UInt8], _ o: Int) -> UInt64 { (0..<8).reduce(0) { $0 | UInt64(b[o + $1]) << (8 * $1) } }
+
+    /// Bytes per error-log entry and the number of entries read (16 entries = 1 KiB).
+    public static let errorEntryBytes = 64
+    public static let errorEntriesRead = 16
+
+    /// Pure decoder of the NVMe Error Information log (log page 0x01). Empty entries (error count 0) are dropped;
+    /// newest (highest error count) first.
+    public static func parseErrorLog(_ b: [UInt8]) -> [NVMeErrorEntry] {
+        var out: [NVMeErrorEntry] = []
+        var o = 0
+        while o + errorEntryBytes <= b.count {
+            let count = u64(b, o)
+            if count != 0 {
+                let status = Int(u16(b, o + 12))
+                let lba = u64(b, o + 16)
+                let ns = Int(u32(b, o + 24))
+                out.append(NVMeErrorEntry(errorCount: count, submissionQueue: Int(u16(b, o + 8)), commandID: Int(u16(b, o + 10)),
+                                          statusCodeType: (status >> 9) & 0x7, statusCode: (status >> 1) & 0xFF,
+                                          lba: lba == 0 || lba == UInt64.max ? nil : lba,
+                                          namespace: ns == 0 || ns == 0xFFFF_FFFF ? nil : ns))
+            }
+            o += errorEntryBytes
+        }
+        return out.sorted { $0.errorCount > $1.errorCount }
+    }
+
     public struct Identify: Equatable, Sendable {
         public var serial: String
         public var model: String
@@ -86,11 +113,18 @@ enum NVMeSMARTReader {
     typealias ReleaseFn = @convention(c) (UnsafeMutableRawPointer?) -> UInt32
     typealias ReadFn = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Int32
     typealias IdentifyFn = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, UInt32) -> Int32
+    /// GetLogPage(interface, buffer, logPageID, numberOfDwords − 1). Verified on an Apple Silicon internal SSD with
+    /// page 0x02 (numd 127 → 512 bytes); Apple's controller rejects page 0x01, third-party NVMe drives usually return it.
+    typealias LogPageFn = @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, UInt32, UInt32) -> Int32
 
     struct Result { var smart: SmartData; var identify: NVMeLogParser.Identify? }
 
     /// SMART data per whole-disk BSD name for every NVMe SMART capable device.
+    /// The plug-in's user client is exclusive: serialize every open (store reload, watchdog, health check).
+    static let lock = NSLock()
+
     static func readAll() -> [String: Result] {
+        lock.lock(); defer { lock.unlock() }
         var out: [String: Result] = [:]
         guard let matching = IOServiceMatching("IOService") as NSMutableDictionary? else { return out }
         matching["IOPropertyMatch"] = ["NVMe SMART Capable": true]
@@ -121,12 +155,17 @@ enum NVMeSMARTReader {
         return nil
     }
 
+    /// Fresh health log of one whole disk (surface-scan watchdog). nil when the plug-in does not answer.
+    static func read(bsd: String) -> SmartData? {
+        readAll()[bsd]?.smart
+    }
+
     static func read(service: io_service_t) -> Result? {
         var plugin: UnsafeMutablePointer<UnsafeMutablePointer<IOCFPlugInInterface>?>?
         var score: Int32 = 0
         guard IOCreatePlugInInterfaceForService(service, userClientType, plugInInterfaceID, &plugin, &score) == KERN_SUCCESS,
               let plugin, let pluginVT = plugin.pointee else { return nil }
-        defer { _ = pluginVT.pointee.Release(plugin) }
+        defer { _ = IODestroyPlugInInterface(plugin) }   // Release() alone keeps the exclusive user client open
         var ifcRaw: UnsafeMutableRawPointer?
         let hr = withUnsafeMutablePointer(to: &ifcRaw) { p -> Int32 in
             pluginVT.pointee.QueryInterface(plugin, CFUUIDGetUUIDBytes(interfaceID), UnsafeMutablePointer(OpaquePointer(p)))
@@ -139,6 +178,7 @@ enum NVMeSMARTReader {
         defer { _ = release(ifc) }
         let readFn = unsafeBitCast(vt.load(fromByteOffset: 40, as: UnsafeRawPointer.self), to: ReadFn.self)
         let identFn = unsafeBitCast(vt.load(fromByteOffset: 48, as: UnsafeRawPointer.self), to: IdentifyFn.self)
+        let logFn = unsafeBitCast(vt.load(fromByteOffset: 72, as: UnsafeRawPointer.self), to: LogPageFn.self)
 
         var log = [UInt8](repeating: 0, count: 512)
         let rr = log.withUnsafeMutableBytes { readFn(ifc, $0.baseAddress) }
@@ -151,6 +191,14 @@ enum NVMeSMARTReader {
             smart.serial = id.serial.isEmpty ? nil : id.serial
             smart.firmware = id.firmware.isEmpty ? nil : id.firmware
             smart.nvmeVersion = id.version
+        }
+        // Error information log: only when the health log says there are entries (Apple's controller has none and
+        // rejects the page). The buffer is four times the requested size so a misbehaving driver cannot overrun it.
+        if (smart.errorLogEntries ?? 0) > 0 {
+            let bytes = NVMeLogParser.errorEntryBytes * NVMeLogParser.errorEntriesRead
+            var buf = [UInt8](repeating: 0, count: bytes * 4)
+            let lr = buf.withUnsafeMutableBytes { logFn(ifc, $0.baseAddress, 0x01, UInt32(bytes / 4 - 1)) }
+            if lr == KERN_SUCCESS { smart.errorLog = NVMeLogParser.parseErrorLog(Array(buf.prefix(bytes))) }
         }
         return Result(smart: smart, identify: id)
     }
