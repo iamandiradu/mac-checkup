@@ -220,10 +220,18 @@ enum WakeCause: String, CaseIterable, Sendable {
 
 /// Friendly display names for process names.
 enum AppNaming {
-    static let known: [String: String] = [
-        "powerd": "macOS power management", "coreaudiod": "Audio (coreaudiod)", "WindowServer": "Display server",
-        "mds": "Spotlight", "mds_stores": "Spotlight", "backupd": "Time Machine", "softwareupdated": "Software Update",
-        "bluetoothd": "Bluetooth", "sharingd": "AirDrop and sharing", "caffeinate": "caffeinate (Terminal)",
-    ]
-    static func friendly(_ process: String) -> String { known[process] ?? process }
+    static func friendly(_ process: String) -> String {
+        switch process {
+        case "powerd": return L.s("power.name.powerd", "macOS power management")
+        case "coreaudiod": return L.s("power.name.coreaudiod", "Audio (coreaudiod)")
+        case "WindowServer": return L.s("power.name.windowserver", "Display server")
+        case "mds", "mds_stores": return "Spotlight"
+        case "backupd": return "Time Machine"
+        case "softwareupdated": return L.s("power.name.softwareupdate", "Software Update")
+        case "bluetoothd": return "Bluetooth"
+        case "sharingd": return L.s("power.name.sharingd", "AirDrop and sharing")
+        case "caffeinate": return L.s("power.name.caffeinate", "caffeinate (Terminal)")
+        default: return process
+        }
+    }
 }
