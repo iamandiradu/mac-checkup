@@ -62,8 +62,10 @@ public enum ShellActions {
 
     /// Runs a catalogue action. Changing `defaults` actions are journalled first (original kept for Undo).
     static func execute(_ a: ShellAction, backend: PreferencesBackend = CFPreferencesBackend.shared) async -> CommandResult {
+        var hadRecord = false
         if a.changesSystem, let pref = preference(of: a) {
             let original: JSONValue = backend.read(pref.domain, pref.key)?.json ?? .null
+            hadRecord = await MainActor.run { ChangeJournal.shared.record(forKey: journalKey(a.id)) != nil }
             await MainActor.run {
                 _ = ChangeJournal.shared.record(ChangeRecord(key: journalKey(a.id), module: DiagnosticsModule.id, kind: journalKind,
                                                              title: a.title, detail: a.commandLine,
@@ -78,7 +80,8 @@ public enum ShellActions {
             r = await CommandRunner.run(a.executable, a.arguments, timeout: 120)
         }
         if a.changesSystem, preference(of: a) != nil {
-            if !r.ok { await MainActor.run { ChangeJournal.shared.forget(key: journalKey(a.id)) } }
+            // A failed run keeps an older record: it still holds the value from before the first change.
+            if !r.ok && !hadRecord { await MainActor.run { ChangeJournal.shared.forget(key: journalKey(a.id)) } }
             else if let agent = a.id == "hidden-files" ? "Finder" : nil { _ = await CommandRunner.run("/usr/bin/killall", [agent], timeout: 10) }
         }
         return r

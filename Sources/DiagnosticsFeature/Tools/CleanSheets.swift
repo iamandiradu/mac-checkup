@@ -141,7 +141,8 @@ struct CleanSheet: View {
 /// Optimize: tweak list with current state; apply selected (originals saved first), revert all.
 struct OptimizeSheet: View {
     var close: () -> Void
-    @State private var tweaks: [Tweak] = OptimizeTweaks.all
+    /// Built off the main thread in `.task` (the list reads the High Power capability through pmset once).
+    @State private var tweaks: [Tweak] = []
     @State private var applied: [String: Bool] = [:]
     @State private var selected: Set<String> = []
     @State private var busy = false
@@ -155,6 +156,7 @@ struct OptimizeSheet: View {
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if tweaks.isEmpty { ProgressView().controlSize(.small).frame(maxWidth: .infinity) }
                     ForEach(TweakGroup.allCases, id: \.self) { g in
                         let list = tweaks.filter { $0.group == g }
                         if !list.isEmpty {
@@ -180,7 +182,10 @@ struct OptimizeSheet: View {
         }
         .padding(20)
         .frame(width: 640, height: 600)
-        .task { await refresh() }
+        .task {
+            if tweaks.isEmpty { tweaks = await Task.detached(priority: .userInitiated) { OptimizeTweaks.all }.value }
+            await refresh()
+        }
     }
 
     private func row(_ t: Tweak) -> some View {

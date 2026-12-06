@@ -206,7 +206,7 @@
   "diag.ext.ownerUnknown": "Inconnue – l’app a peut-être été supprimée",
   "diag.ext.reveal": "Afficher dans le Finder",
   "diag.ext.save": "Enregistrer l’inventaire des extensions et des apps",
-  "diag.ext.saveX": "macOS réinstalle lui-même ses pilotes. Les extensions tierces se trouvent dans leurs apps et doivent être autorisées à nouveau, les copier ne sert donc à rien. La liste enregistrée vous aide à réinstaller les bonnes apps après un effacement.",
+  "diag.ext.saveX": "macOS réinstalle lui-même ses pilotes. Les extensions tierces se trouvent dans leurs apps et doivent être autorisées à nouveau après un effacement ; la liste enregistrée indique quelles apps réinstaller. Les anciennes extensions du noyau de /Library/Extensions sont aussi copiées dans le dossier.",
   "diag.ext.scan": "Analyser",
   "diag.ext.searchAll": "Tout rechercher en ligne",
   "diag.ext.sipOff": "La protection de l’intégrité du système est désactivée. Réactivez-la, sauf si un outil de confiance en a besoin.",

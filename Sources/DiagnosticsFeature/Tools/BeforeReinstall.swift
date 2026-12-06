@@ -40,7 +40,21 @@ enum Inventory {
         """
     }
 
-    /// Writes extensions (JSON + HTML), apps, Homebrew bundle, printers, fonts and Wi-Fi names into a new folder.
+    /// Pure: the Wi-Fi device ("en0" on laptops, often "en1" on desktops) from `networksetup -listallhardwareports`.
+    static func wifiDevice(_ text: String) -> String? {
+        var port: String?
+        for raw in text.split(separator: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("Hardware Port:") { port = line.dropFirst("Hardware Port:".count).trimmingCharacters(in: .whitespaces); continue }
+            if line.hasPrefix("Device:"), let p = port, p == "Wi-Fi" || p == "AirPort" {
+                let dev = line.dropFirst("Device:".count).trimmingCharacters(in: .whitespaces)
+                return dev.isEmpty ? nil : dev
+            }
+        }
+        return nil
+    }
+
+    /// Writes extensions (JSON + HTML, plus copies of legacy kext bundles), apps, Homebrew bundle, printers, fonts and Wi-Fi names into a new folder.
     static func export(to parent: URL, extensions: [ExtensionItem], macOS: String, includeWiFi: Bool) async -> (URL, [String]) {
         let folder = parent.appendingPathComponent("Mac Checkup inventory \(AppPaths.fileStamp())")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -62,8 +76,23 @@ enum Inventory {
         let fonts = (["/Library/Fonts", NSHomeDirectory() + "/Library/Fonts"].flatMap { (try? FileManager.default.contentsOfDirectory(atPath: $0)) ?? [] }).sorted()
         try? fonts.joined(separator: "\n").write(to: folder.appendingPathComponent("fonts.txt"), atomically: true, encoding: .utf8)
         written.append("fonts.txt")
+        // Legacy kernel extension bundles (the "back up drivers" analog): copied as they are, for reference or
+        // reinstalling on an Intel Mac; on Apple silicon they still need the vendor's installer and approval.
+        let kexts = extensions.filter { $0.kind == .kext }.compactMap(\.path).filter { $0.hasSuffix(".kext") }
+        if !kexts.isEmpty {
+            let dir = folder.appendingPathComponent("kernel-extensions", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            for path in kexts {
+                let src = URL(fileURLWithPath: path)
+                if (try? FileManager.default.copyItem(at: src, to: dir.appendingPathComponent(src.lastPathComponent))) != nil {
+                    written.append("kernel-extensions/" + src.lastPathComponent)
+                }
+            }
+        }
         if includeWiFi {
-            let w = await CommandRunner.run("/usr/sbin/networksetup", ["-listpreferredwirelessnetworks", "en0"], timeout: 15)
+            let ports = await CommandRunner.run("/usr/sbin/networksetup", ["-listallhardwareports"], timeout: 15)
+            let device = wifiDevice(ports.stdout) ?? "en0"
+            let w = await CommandRunner.run("/usr/sbin/networksetup", ["-listpreferredwirelessnetworks", device], timeout: 15)
             if w.ok { try? w.stdout.write(to: folder.appendingPathComponent("wifi-networks.txt"), atomically: true, encoding: .utf8); written.append("wifi-networks.txt") }
         }
         let checklist = [L.s("diag.re.chk1", "Sign out of Find My (Apple Account > Find My) so Activation Lock is off."),

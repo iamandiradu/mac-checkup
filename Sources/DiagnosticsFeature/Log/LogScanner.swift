@@ -194,7 +194,10 @@ public final class LogScanner: ObservableObject {
         running = true; scanned = 0; lastError = nil
         state = .loading
         AppRouter.shared.setTestRunning(true, on: .log)
-        let interval = range.interval()
+        // An archive from another Mac (or an older sysdiagnose) ends long before "now": relative ranges such
+        // as "last 24 h" count back from the archive's own end time.
+        let anchor = archive.flatMap(LogArchiveInfo.endDate(of:)) ?? Date()
+        let interval = range.interval(now: anchor)
         let slice = range.sliceLength
         let predicate = Self.predicate(filter: filter, search: search, restricted: range.isLong)
         let budget: TimeInterval = range.isLong ? 90 : 45
@@ -318,4 +321,35 @@ public final class LogScanner: ObservableObject {
         }
         return oldest
     }
+}
+
+
+/// Reads the time span of a `.logarchive` from its Info.plist (written by `log collect` and sysdiagnose).
+public enum LogArchiveInfo {
+    /// End of the archive: `EndTimeRef.WallTime` in nanoseconds since 1970 (pure).
+    public static func endDate(fromInfo dict: [String: Any]) -> Date? {
+        guard let ref = dict["EndTimeRef"] as? [String: Any] else { return nil }
+        let wall: Double?
+        if let n = ref["WallTime"] as? NSNumber { wall = n.doubleValue } else { wall = nil }
+        guard let wall, wall > 0 else { return nil }
+        return Date(timeIntervalSince1970: wall / 1_000_000_000)
+    }
+
+    /// Oldest entry: the earliest `OldestTimeRef.WallTime` of the Persist/Special/Signpost/HighVolume/Live stores (pure).
+    public static func startDate(fromInfo dict: [String: Any]) -> Date? {
+        let stores = ["PersistMetadata", "SpecialMetadata", "SignpostMetadata", "HighVolumeMetadata", "LiveMetadata"]
+        let walls = stores.compactMap { key -> Double? in
+            guard let meta = dict[key] as? [String: Any], let ref = meta["OldestTimeRef"] as? [String: Any],
+                  let n = ref["WallTime"] as? NSNumber, n.doubleValue > 0 else { return nil }
+            return n.doubleValue
+        }
+        return walls.min().map { Date(timeIntervalSince1970: $0 / 1_000_000_000) }
+    }
+
+    static func info(_ archive: URL) -> [String: Any]? {
+        NSDictionary(contentsOf: archive.appendingPathComponent("Info.plist")) as? [String: Any]
+    }
+
+    public static func endDate(of archive: URL) -> Date? { info(archive).flatMap(endDate(fromInfo:)) }
+    public static func startDate(of archive: URL) -> Date? { info(archive).flatMap(startDate(fromInfo:)) }
 }

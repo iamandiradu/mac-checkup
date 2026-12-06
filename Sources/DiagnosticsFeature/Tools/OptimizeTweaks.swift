@@ -72,12 +72,14 @@ public final class CFPreferencesBackend: PreferencesBackend {
     }
     public func write(_ domain: String, _ key: String, _ value: PrefValue) -> Bool {
         CFPreferencesSetAppValue(key as CFString, value.any as CFPropertyList, app(domain))
-        _ = CFPreferencesAppSynchronize(app(domain))
+        // Protected domains (for example com.apple.universalaccess without the right entitlement) refuse to
+        // synchronise; the cached value would read back fine, so the sync result decides.
+        guard CFPreferencesAppSynchronize(app(domain)) else { return false }
         return read(domain, key) == value
     }
     public func delete(_ domain: String, _ key: String) -> Bool {
         CFPreferencesSetAppValue(key as CFString, nil, app(domain))
-        _ = CFPreferencesAppSynchronize(app(domain))
+        guard CFPreferencesAppSynchronize(app(domain)) else { return false }
         return read(domain, key) == nil
     }
     public func isForced(_ domain: String, _ key: String) -> Bool { CFPreferencesAppValueIsForced(key as CFString, app(domain)) }
@@ -279,8 +281,7 @@ public enum OptimizeTweaks {
                           applyScript: mdOff,
                           revertScript: { orig in CommandRunner.shellCommand("/usr/bin/mdutil", ["-i", orig.stringValue == "off" ? "off" : "on", "/"]) }))
         // High Power Mode (only where pmset reports it).
-        let cap = CommandRunner.runSync("/usr/bin/pmset", ["-g", "cap"], timeout: 5).stdout
-        let hasHigh = cap.contains("highpowermode")
+        let hasHigh = highPowerCapable
         let hpApply = CommandRunner.shellCommand("/usr/bin/pmset", ["-a", "powermode", "2"])
         let hpRevert: (JSONValue) -> String? = { orig in
             var lines: [String] = []
@@ -298,6 +299,15 @@ public enum OptimizeTweaks {
                           revert: { orig in guard let s = hpRevert(orig) else { return false }; return await CommandRunner.runAdmin(script: s).ok },
                           applyScript: hpApply, revertScript: hpRevert))
         return list
+    }
+
+    /// Whether `pmset -g cap` lists High Power Mode. Read once (lazily, thread-safe) and cached, so building
+    /// the tweak list again never runs pmset; the Optimize sheet builds the list off the main thread.
+    static let highPowerCapable: Bool = parseHighPowerCapable(CommandRunner.runSync("/usr/bin/pmset", ["-g", "cap"], timeout: 5).stdout)
+
+    /// Pure: `pmset -g cap` lists the setting names this Mac supports, one per line.
+    static func parseHighPowerCapable(_ cap: String) -> Bool {
+        cap.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "highpowermode" }
     }
 
     static func spotlightEnabled() async -> Bool {
@@ -335,19 +345,34 @@ enum Optimizer {
         var out = Outcome()
         var adminLines: [String] = []
         var adminTweaks: [Tweak] = []
+        // Tweaks that already had a journal record before this run: their saved original must survive a
+        // failed or cancelled attempt, so they are never forgotten here.
+        var hadRecord = Set<String>()
         for t in tweaks {
             let original = await t.read()
+            if ChangeJournal.shared.record(forKey: OptimizeTweaks.journalKey(t.id)) != nil { hadRecord.insert(t.id) }
             ChangeJournal.shared.record(ChangeRecord(key: OptimizeTweaks.journalKey(t.id), module: DiagnosticsModule.id, kind: OptimizeTweaks.journalKind,
                                                      title: t.title, detail: t.changes.joined(separator: "\n"), original: original, applied: .bool(true),
                                                      needsAdmin: t.needsAdmin))
             if t.needsAdmin, let s = t.applyScript { adminLines.append(s); adminTweaks.append(t); continue }
-            if await t.apply() { out.applied.append(t.id) } else { out.failed.append(t.id); await forgetIfUnchanged(t, original: original) }
+            if await t.apply() { out.applied.append(t.id) } else {
+                out.failed.append(t.id)
+                if !hadRecord.contains(t.id) { await forgetIfUnchanged(t, original: original) }
+            }
         }
         if !adminLines.isEmpty {
             let r = await CommandRunner.runAdmin(script: adminLines.joined(separator: "; "), prompt: L.s("diag.opt.adminPrompt", "Mac Checkup wants to change system settings you selected."))
             for t in adminTweaks {
-                if r.cancelledByUser { out.cancelled = true; ChangeJournal.shared.forget(key: OptimizeTweaks.journalKey(t.id)); continue }
-                if await t.isApplied() { out.applied.append(t.id) } else { out.failed.append(t.id); ChangeJournal.shared.forget(key: OptimizeTweaks.journalKey(t.id)) }
+                let keepRecord = hadRecord.contains(t.id)
+                if r.cancelledByUser {
+                    out.cancelled = true
+                    if !keepRecord { ChangeJournal.shared.forget(key: OptimizeTweaks.journalKey(t.id)) }
+                    continue
+                }
+                if await t.isApplied() { out.applied.append(t.id) } else {
+                    out.failed.append(t.id)
+                    if !keepRecord { ChangeJournal.shared.forget(key: OptimizeTweaks.journalKey(t.id)) }
+                }
             }
         }
         if !out.applied.isEmpty {
@@ -372,9 +397,24 @@ enum Optimizer {
             if await ChangeJournal.shared.revert(rec.id) { n += 1 }
         }
         if !adminLines.isEmpty {
-            let r = await CommandRunner.runAdmin(script: adminLines.joined(separator: "; "))
-            if r.ok { for id in adminIDs { ChangeJournal.shared.forget(key: OptimizeTweaks.journalKey(id)); n += 1 } }
+            let r = await CommandRunner.runAdmin(script: adminLines.joined(separator: "; "), prompt: L.s("diag.opt.adminPrompt", "Mac Checkup wants to change system settings you selected."))
+            if !r.cancelledByUser {
+                // Read back each one: the record is dropped only when the original value is really back.
+                for id in adminIDs {
+                    guard let t = tweaks.first(where: { $0.id == id }), let rec = ChangeJournal.shared.record(forKey: OptimizeTweaks.journalKey(id)) else { continue }
+                    if await isRestored(t, original: rec.original) {
+                        ChangeJournal.shared.forget(key: OptimizeTweaks.journalKey(id))
+                        ActivityLog.shared.add(tool: rec.title, note: L.s("core.journal.reverted", "Put back to the original value"), kind: .info)
+                        n += 1
+                    }
+                }
+            }
         }
         return n
+    }
+
+    /// True when the tweak's current value matches the saved original.
+    nonisolated static func isRestored(_ t: Tweak, original: JSONValue) async -> Bool {
+        await t.read() == original
     }
 }

@@ -206,7 +206,7 @@
   "diag.ext.ownerUnknown": "Unknown – the app may have been removed",
   "diag.ext.reveal": "Show in Finder",
   "diag.ext.save": "Save extension & app inventory",
-  "diag.ext.saveX": "macOS reinstalls its own drivers. Third-party extensions live inside their apps and must be approved again, so copying them is pointless. Saving the list lets you reinstall the right apps after an erase.",
+  "diag.ext.saveX": "macOS reinstalls its own drivers. Third-party extensions live inside their apps and must be approved again after an erase, so the saved list tells you which apps to reinstall. Legacy kernel extensions from /Library/Extensions are copied into the folder as well.",
   "diag.ext.scan": "Scan",
   "diag.ext.searchAll": "Search all online",
   "diag.ext.sipOff": "System Integrity Protection is turned off. Turn it back on unless a tool you trust needs it off.",

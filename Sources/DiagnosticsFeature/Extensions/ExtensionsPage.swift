@@ -182,7 +182,7 @@ public struct ExtensionsPage: View {
     /// SYS-15: save the extension & device inventory.
     private func inventoryCard(_ inv: ExtensionInventory) -> some View {
         SectionCard(L.s("diag.ext.save", "Save extension & app inventory")) {
-            Text(L.s("diag.ext.saveX", "macOS reinstalls its own drivers. Third-party extensions live inside their apps and must be approved again, so copying them is pointless. Saving the list lets you reinstall the right apps after an erase."))
+            Text(L.s("diag.ext.saveX", "macOS reinstalls its own drivers. Third-party extensions live inside their apps and must be approved again after an erase, so the saved list tells you which apps to reinstall. Legacy kernel extensions from /Library/Extensions are copied into the folder as well."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Button(L.s("diag.re.inventory.go", "Save…")) {
                 guard let folder = Inventory.pickFolder() else { return }

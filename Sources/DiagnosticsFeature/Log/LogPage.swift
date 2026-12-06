@@ -57,15 +57,15 @@ public struct LogPage: View {
             .padding(20)
         }
         .onAppear {
-            retention = LogScanner.retentionStart()
             scanner.source = crashes.source
+            retention = Self.retention(for: crashes.source)
             crashes.loadIfNeeded()
             takeTarget()
         }
         .onChange(of: router.targetToken) { _, _ in takeTarget() }
         .onChange(of: router.refreshToken) { _, _ in if scanner.result != nil { rescan() } }
         .onChange(of: router.cancelToken) { _, _ in scanner.cancel() }
-        .onChange(of: crashes.source) { _, s in scanner.source = s }
+        .onChange(of: crashes.source) { _, s in scanner.source = s; retention = Self.retention(for: s) }
         .onChange(of: groupRepeats) { _, v in SettingsStore.shared.setValue("diagnostics-tools.groupRepeats", v) }
         .onChange(of: hideHarmless) { _, v in SettingsStore.shared.setValue("diagnostics-tools.hideHarmless", v) }
     }
@@ -77,6 +77,12 @@ public struct LogPage: View {
     }
 
     static let dayFormatter: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return f }()
+
+    /// Oldest entry of the log being read: this Mac's store, or the archive's own start time.
+    static func retention(for source: AnalysisSource) -> Date? {
+        if let a = source.logArchive { return LogArchiveInfo.startDate(of: a) }
+        return source.isThisMac ? LogScanner.retentionStart() : nil
+    }
 
     private func rescan() { scanner.scan(range: scanner.range, filter: scanner.filter, search: search) }
 

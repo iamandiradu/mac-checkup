@@ -34,12 +34,14 @@ enum Hibernate {
     @MainActor
     static func set(_ mode: Int, current: Int) async -> Bool? {
         let cmd = CommandRunner.shellCommand("/usr/bin/pmset", ["-a", "hibernatemode", String(mode)])
+        // An existing record holds the value from before Mac Checkup first changed it: never drop it on failure.
+        let hadRecord = ChangeJournal.shared.record(forKey: journalKey) != nil
         ChangeJournal.shared.record(ChangeRecord(key: journalKey, module: DiagnosticsModule.id, kind: journalKind,
                                                  title: L.s("diag.hib.title", "Sleep image mode"), detail: cmd,
                                                  original: .number(Double(current)), applied: .number(Double(mode)), needsAdmin: true))
         let r = await CommandRunner.runAdmin(script: cmd, prompt: L.s("diag.hib.prompt", "Mac Checkup wants to change how the Mac sleeps."))
         if r.cancelledByUser {
-            if let rec = ChangeJournal.shared.record(forKey: journalKey), rec.original == .number(Double(current)) { ChangeJournal.shared.forget(key: journalKey) }
+            if !hadRecord { ChangeJournal.shared.forget(key: journalKey) }
             return nil
         }
         let now = await read().mode
@@ -48,13 +50,16 @@ enum Hibernate {
             ActivityLog.shared.add(tool: L.s("diag.hib.title", "Sleep image mode"), note: describe(mode), kind: .ok)
             return true
         }
-        ChangeJournal.shared.forget(key: journalKey)
+        if !hadRecord { ChangeJournal.shared.forget(key: journalKey) }
         return false
     }
 
+    /// Reverter: puts the saved mode back and confirms it by reading `pmset -g` again.
     static func revert(_ rec: ChangeRecord) async -> Bool {
         guard let v = rec.original.doubleValue else { return false }
-        let r = await CommandRunner.runAdmin(script: CommandRunner.shellCommand("/usr/bin/pmset", ["-a", "hibernatemode", String(Int(v))]))
-        return r.ok
+        let r = await CommandRunner.runAdmin(script: CommandRunner.shellCommand("/usr/bin/pmset", ["-a", "hibernatemode", String(Int(v))]),
+                                             prompt: L.s("diag.hib.prompt", "Mac Checkup wants to change how the Mac sleeps."))
+        guard r.ok else { return false }
+        return await read().mode == Int(v)
     }
 }

@@ -2,7 +2,18 @@ import Foundation
 import CheckupCore
 
 /// The macOS knowledge base. Ordered from specific to general: the first match wins.
-/// Sources for the patterns are documented in Log/SOURCES.md.
+///
+/// Where the patterns come from (kept here rather than in a separate file, because SwiftPM would warn
+/// about an undeclared non-source file in this target):
+/// - Message texts seen in `log show --style ndjson` on macOS 14–27 (Apple silicon): kernel panic lines,
+///   `memorystatus`/jetsam kills, `thermalmonitord` pressure levels, `powerd` sleep/wake and DarkWake lines,
+///   "Previous shutdown cause", launchd "Service only ran for" / "exited with abnormal code", `ReportCrash`.
+/// - Apple Platform Security and Platform Deployment guides: SEP, Gatekeeper/`syspolicyd`, XProtect,
+///   AMFI code-signature messages, TCC and sandbox denials (routine noise unless an app misbehaves).
+/// - man pages and tool output: `fsck_apfs`, `diskarbitrationd`, `backupd` (Time Machine), `mds` (Spotlight),
+///   `mDNSResponder`, `cupsd`, `softwareupdated`.
+/// - SMD Win's Windows knowledge base (Services/EventKnowledge.cs) for the grouping of serious / watch /
+///   routine and the plain-language style of the texts in `diag.kb.<id>.*`.
 enum KnowledgeEntries {
     enum Level { case serious, watch, routine }
 

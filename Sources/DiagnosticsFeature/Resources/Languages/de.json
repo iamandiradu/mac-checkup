@@ -206,7 +206,7 @@
   "diag.ext.ownerUnknown": "Unbekannt – die App wurde vielleicht entfernt",
   "diag.ext.reveal": "Im Finder zeigen",
   "diag.ext.save": "Inventar der Erweiterungen und Apps sichern",
-  "diag.ext.saveX": "macOS installiert seine Treiber selbst neu. Erweiterungen von Drittanbietern stecken in ihren Apps und müssen erneut genehmigt werden, daher ist Kopieren sinnlos. Mit der gesicherten Liste kannst du nach dem Löschen die richtigen Apps neu installieren.",
+  "diag.ext.saveX": "macOS installiert seine Treiber selbst neu. Erweiterungen von Drittanbietern stecken in ihren Apps und müssen nach dem Löschen erneut genehmigt werden; die gesicherte Liste zeigt, welche Apps du neu installieren musst. Ältere Kernel-Erweiterungen aus /Library/Extensions werden zusätzlich in den Ordner kopiert.",
   "diag.ext.scan": "Scannen",
   "diag.ext.searchAll": "Alle online suchen",
   "diag.ext.sipOff": "Der Systemintegritätsschutz ist ausgeschaltet. Schalte ihn wieder ein, außer ein vertrauenswürdiges Werkzeug braucht ihn ausgeschaltet.",

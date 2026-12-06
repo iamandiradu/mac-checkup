@@ -47,8 +47,12 @@ public enum DiagnosticsModule {
         let tweaks = OptimizeTweaks.all
         guard let t = tweaks.first(where: { $0.id == tweakID }) else { return false }
         if t.needsAdmin, let script = t.revertScript?(rec.original) {
-            return await CommandRunner.runAdmin(script: script, prompt: L.s("diag.opt.adminPrompt", "Mac Checkup wants to change system settings you selected.")).ok
+            let r = await CommandRunner.runAdmin(script: script, prompt: L.s("diag.opt.adminPrompt", "Mac Checkup wants to change system settings you selected."))
+            // Keep the record unless the original is really back (read back, not just the exit code).
+            guard r.ok else { return false }
+            return await Optimizer.isRestored(t, original: rec.original)
         }
-        return await t.revert(rec.original)
+        guard await t.revert(rec.original) else { return false }
+        return await Optimizer.isRestored(t, original: rec.original)
     }
 }

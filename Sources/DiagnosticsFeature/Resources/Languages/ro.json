@@ -206,7 +206,7 @@
   "diag.ext.ownerUnknown": "Necunoscut – aplicația poate să fi fost eliminată",
   "diag.ext.reveal": "Arată în Finder",
   "diag.ext.save": "Salvează inventarul extensiilor și aplicațiilor",
-  "diag.ext.saveX": "macOS își reinstalează singur driverele. Extensiile terțe se află în aplicațiile lor și trebuie aprobate din nou, deci copierea lor nu are rost. Salvarea listei te ajută să reinstalezi aplicațiile potrivite după o ștergere.",
+  "diag.ext.saveX": "macOS își reinstalează singur driverele. Extensiile terțe se află în aplicațiile lor și trebuie aprobate din nou după o ștergere, iar lista salvată îți arată ce aplicații să reinstalezi. Extensiile de nucleu vechi din /Library/Extensions sunt copiate și ele în dosar.",
   "diag.ext.scan": "Scanează",
   "diag.ext.searchAll": "Caută-le pe toate online",
   "diag.ext.sipOff": "Protecția integrității sistemului este dezactivată. Reactiveaz-o, dacă nu are nevoie de ea dezactivată un instrument în care ai încredere.",
