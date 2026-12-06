@@ -82,7 +82,7 @@ final class MappedBlock: @unchecked Sendable {
 @MainActor
 final class MemoryTestRunner: ObservableObject {
     static let shared = MemoryTestRunner()
-    static let resultFile = "memory-test-last.json"
+    nonisolated static let resultFile = "memory-test-last.json"
 
     @Published private(set) var running = false
     @Published private(set) var progress: Double = 0
