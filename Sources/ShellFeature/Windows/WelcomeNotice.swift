@@ -1,7 +1,7 @@
 import SwiftUI
 import CheckupCore
 
-/// Start-up dialogs shown one at a time: first-start notice, then the safe-sensor-mode notice.
+/// Start-up dialogs shown one at a time: first-start notice, notification permission, then the safe-sensor-mode notice.
 final class StartupNotices {
     static let shared = StartupNotices()
     private var step = 0
@@ -32,6 +32,11 @@ final class StartupNotices {
                 next()
             }
         case 2:
+            // Ask for notification permission after the welcome notice (bundled app only; the bare binary skips it).
+            if SettingsStore.shared.settings.notificationsEnabled { NotificationHub.shared.requestSystemAuthorization() }
+            NotificationPermission.shared.refresh()
+            next()
+        case 3:
             guard SensorStartGuard.previousStartCrashed else { return }
             showSafeModeNotice()
         default:

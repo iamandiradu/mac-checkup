@@ -52,9 +52,6 @@ final class ShellRuntime {
             return event
         }
 
-        // Ask for notification permission once alerts are on (bundled app only; the bare binary skips it).
-        if SettingsStore.shared.settings.notificationsEnabled { NotificationHub.shared.requestSystemAuthorization() }
-
         StartupNotices.shared.begin()
         scheduleAutoUpdateCheck()
     }

@@ -48,7 +48,7 @@ final class FloatingWidgetController: NSObject, NSWindowDelegate, @unchecked Sen
         p.hidesOnDeactivate = false
         p.isReleasedWhenClosed = false
         p.delegate = self
-        let host = NSHostingView(rootView: FloatingWidgetView())
+        let host = DraggableHostingView(rootView: FloatingWidgetView())
         host.translatesAutoresizingMaskIntoConstraints = true
         p.contentView = host
         panel = p
@@ -65,7 +65,7 @@ final class FloatingWidgetController: NSObject, NSWindowDelegate, @unchecked Sen
 
     @MainActor
     private func resize() {
-        guard let panel, let host = panel.contentView as? NSHostingView<FloatingWidgetView> else { return }
+        guard let panel, let host = panel.contentView as? DraggableHostingView<FloatingWidgetView> else { return }
         let size = host.fittingSize
         guard size.width > 10, size.height > 10 else { return }
         var f = panel.frame
@@ -109,6 +109,12 @@ final class FloatingWidgetController: NSObject, NSWindowDelegate, @unchecked Sen
         let o = panel.frame.origin
         DispatchQueue.main.async { ShellPrefs.widgetOrigin.set([Double(o.x), Double(o.y)]) }
     }
+}
+
+/// Hosting view that lets the borderless panel be dragged by any non-control area.
+final class DraggableHostingView<Content: View>: NSHostingView<Content> {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// Pure placement rules (unit-tested).
