@@ -57,7 +57,9 @@ public enum ExtraChecks {
         if disk.linkSlow {
             out.append(Problem(id: "storage.extra.link.\(disk.id)", severity: .warning,
                                title: L.s("storage.extra.link", "Connected at a slow speed ({0})", disk.linkSpeed ?? ""),
-                               explanation: L.s("storage.extra.link.x", "This USB 3 drive runs at USB 2 speed. Try another port or cable, and avoid hubs.")))
+                               explanation: (disk.linkSpeed ?? "").hasPrefix("Thunderbolt")
+                                   ? L.s("storage.extra.link.tb", "The Thunderbolt link runs slower than the port allows (fewer lanes or a lower speed). Try another cable (a passive USB-C cable limits the speed), port or dock.")
+                                   : L.s("storage.extra.link.x", "This USB 3 drive runs at USB 2 speed. Try another port or cable, and avoid hubs.")))
         }
         if disk.volumes.contains(where: { $0.encryptionInProgress }) {
             out.append(Problem(id: "storage.extra.filevault.\(disk.id)", severity: .info,

@@ -156,16 +156,80 @@ public enum DiskCollector {
         return bcd >= 0x0300 && speedCode <= 2
     }
 
-    /// Negotiated link of an external disk (USB only; Thunderbolt and internal disks return nil).
+    /// Thunderbolt lane speed from an IOThunderboltPort "Current Link Speed" code (8 = 10, 4 = 20, 2 = 40 Gb/s per lane)
+    /// times the link width (lanes). Pure.
+    public static func thunderboltLink(speedCode: Int, width: Int) -> (text: String, gbps: Double)? {
+        let lane: Double
+        switch speedCode {
+        case 8: lane = 10
+        case 4: lane = 20
+        case 2: lane = 40
+        default: return nil
+        }
+        guard width > 0 else { return nil }
+        let total = lane * Double(width)
+        return ("Thunderbolt \(Int(total)) Gb/s", total)
+    }
+
+    /// Pure: a Thunderbolt link is slow when it runs on fewer lanes than both ends support, or at 10 Gb/s per lane
+    /// on a port that supports 20 Gb/s per lane (supported-speed mask bit 0x4).
+    public static func isSlowThunderbolt(speedCode: Int, width: Int, supportedSpeedMask: Int?, supportedWidth: Int?) -> Bool {
+        if let sw = supportedWidth, sw > width { return true }
+        if speedCode == 8, let mask = supportedSpeedMask, mask & 0x4 != 0 { return true }
+        return false
+    }
+
+    /// Negotiated link of an external disk: USB (Device Speed vs bcdUSB) or Thunderbolt (lane speed and width of the
+    /// enclosure's switch). Internal disks and unknown buses return nil.
     static func linkSpeed(bsd: String) -> (text: String, slow: Bool)? {
         guard DiskutilParser.isWholeDiskName(bsd) else { return nil }
         let media = IOServiceGetMatchingService(kIOMainPortDefault, IOBSDNameMatching(kIOMainPortDefault, 0, bsd))
         guard media != 0 else { return nil }
         defer { IOObjectRelease(media) }
         let opts = IOOptionBits(kIORegistryIterateRecursively | kIORegistryIterateParents)
-        guard let speed = IORegistryEntrySearchCFProperty(media, kIOServicePlane, "Device Speed" as CFString, kCFAllocatorDefault, opts) as? NSNumber,
-              let label = usbSpeed(code: speed.intValue) else { return nil }
-        let bcd = (IORegistryEntrySearchCFProperty(media, kIOServicePlane, "bcdUSB" as CFString, kCFAllocatorDefault, opts) as? NSNumber)?.intValue
-        return ("USB " + label.text, isSlowUSB(speedCode: speed.intValue, bcdUSB: bcd))
+        if let speed = IORegistryEntrySearchCFProperty(media, kIOServicePlane, "Device Speed" as CFString, kCFAllocatorDefault, opts) as? NSNumber,
+           let label = usbSpeed(code: speed.intValue) {
+            let bcd = (IORegistryEntrySearchCFProperty(media, kIOServicePlane, "bcdUSB" as CFString, kCFAllocatorDefault, opts) as? NSNumber)?.intValue
+            return ("USB " + label.text, isSlowUSB(speedCode: speed.intValue, bcdUSB: bcd))
+        }
+        return thunderboltLinkSpeed(media: media)
+    }
+
+    /// Walks up from the disk to the first Thunderbolt switch (the enclosure) and reads its connected lane port.
+    static func thunderboltLinkSpeed(media: io_registry_entry_t) -> (text: String, slow: Bool)? {
+        var entry = media
+        IOObjectRetain(entry)
+        var depth = 0
+        while depth < 64 {
+            depth += 1
+            var parent: io_registry_entry_t = 0
+            guard IORegistryEntryGetParentEntry(entry, kIOServicePlane, &parent) == KERN_SUCCESS else { break }
+            IOObjectRelease(entry)
+            entry = parent
+            if IOObjectConformsTo(entry, "IOThunderboltSwitch") != 0 {
+                defer { IOObjectRelease(entry) }
+                return bestLanePort(below: entry)
+            }
+        }
+        IOObjectRelease(entry)
+        return nil
+    }
+
+    private static func bestLanePort(below sw: io_registry_entry_t) -> (text: String, slow: Bool)? {
+        var iter: io_iterator_t = 0
+        guard IORegistryEntryGetChildIterator(sw, kIOServicePlane, &iter) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iter) }
+        var best: (text: String, gbps: Double, slow: Bool)?
+        while case let port = IOIteratorNext(iter), port != 0 {
+            defer { IOObjectRelease(port) }
+            func num(_ k: String) -> Int? {
+                (IORegistryEntryCreateCFProperty(port, k as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.intValue
+            }
+            guard IOObjectConformsTo(port, "IOThunderboltPort") != 0, let code = num("Current Link Speed"), let width = num("Current Link Width"),
+                  let link = thunderboltLink(speedCode: code, width: width) else { continue }
+            let slow = isSlowThunderbolt(speedCode: code, width: width, supportedSpeedMask: num("Supported Link Speed"), supportedWidth: num("Supported Link Width"))
+            if best == nil || link.gbps > best!.gbps { best = (link.text, link.gbps, slow) }
+        }
+        return best.map { ($0.text, $0.slow) }
     }
 }
