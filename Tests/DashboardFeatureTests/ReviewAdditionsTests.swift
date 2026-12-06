@@ -89,4 +89,64 @@ final class ReviewAdditionsTests: XCTestCase {
         XCTAssertEqual(net.details.first { $0.label == "Wi-Fi signal" }?.signalBars, 4)
         XCTAssertNil(net.details.first { $0.label == "IP address" }?.signalBars)
     }
+
+    // MARK: Fallback checks (panics, crashes, extensions)
+
+    func testKmutilParsing() {
+        let out = """
+        No variant specified, falling back to release
+        Index Refs Address            Size       Wired      Name (Version) UUID <Linked Against>
+            1  163 0                  0          0          com.apple.kpi.bsd (24.2.0) 8F9F5D9E-0000-0000-0000-000000000000 <>
+          213    0 0xfffffe0007d6c000 0x8000     0x8000     com.example.driver.Foo (1.2.3) 11111111-2222-3333-4444-555555555555 <8 7 6 5 3 1>
+          214    0 0xfffffe0007d74000 0x4000     0x4000     com.example.driver.Foo (1.2.3) 11111111-2222-3333-4444-555555555555 <8 7>
+        """
+        XCTAssertEqual(OwnChecks.parseThirdPartyKexts(out), ["com.example.driver.Foo"])
+        XCTAssertEqual(OwnChecks.parseThirdPartyKexts(""), [])
+    }
+
+    func testSystemExtensionsParsing() {
+        let out = "2 extension(s)\n"
+            + "--- com.apple.system_extension.network_extension (Go to 'System Settings > General > Login Items & Extensions > Network Extensions' to modify these system extension(s))\n"
+            + "enabled\tactive\tteamID\tbundleID (version)\tname\t[state]\n"
+            + "*\t*\t4AYE5J54KN\tcom.vendor.network-monitoring (26.2.2/9016)\tcom.vendor.network-monitoring\t[activated enabled]\n"
+            + "\t\tABCDE12345\tcom.vendor.filter (1.0/1)\tFilter\t[activated waiting for user]\n"
+        let list = OwnChecks.parseSystemExtensions(out)
+        XCTAssertEqual(list.map(\.bundleID), ["com.vendor.network-monitoring", "com.vendor.filter"])
+        XCTAssertEqual(list.map(\.waitingForUser), [false, true])
+    }
+
+    func testExtensionsVerdict() {
+        XCTAssertEqual(OwnChecks.extensionsResult(kexts: nil, systemExtensions: nil).severity, .notTested)
+        XCTAssertEqual(OwnChecks.extensionsResult(kexts: [], systemExtensions: []).severity, .ok)
+        XCTAssertEqual(OwnChecks.extensionsResult(kexts: ["com.example.k"], systemExtensions: []).severity, .info)
+        let waiting = OwnChecks.extensionsResult(kexts: [], systemExtensions: [.init(bundleID: "com.vendor.filter", state: "activated waiting for user")])
+        XCTAssertEqual(waiting.severity, .warning)
+        XCTAssertNotNil(waiting.action)
+    }
+
+    func testPanicAndCrashVerdicts() {
+        XCTAssertEqual(OwnChecks.panicsResult(panics: nil).severity, .notTested)
+        XCTAssertEqual(OwnChecks.panicsResult(panics: 0).severity, .ok)
+        XCTAssertEqual(OwnChecks.panicsResult(panics: 1).severity, .warning)
+        XCTAssertEqual(OwnChecks.panicsResult(panics: 3).severity, .critical)
+        XCTAssertEqual(OwnChecks.crashesResult(crashes: 0).severity, .ok)
+        XCTAssertEqual(OwnChecks.crashesResult(crashes: 4).severity, .info)
+        XCTAssertEqual(OwnChecks.crashesResult(crashes: 11).severity, .warning)
+    }
+
+    func testFallbackTokenAlternatives() {
+        func def(_ id: String) -> HealthCheckDefinition {
+            HealthCheckDefinition(id: id, group: .system, order: 0, title: { id }) { HealthCheckResult(id: id, group: .system, title: id, severity: .ok, summary: "") }
+        }
+        let fallbacks = OwnChecks.fallbackDefinitions
+        let ids = Set(fallbacks.map(\.definition.id))
+        XCTAssertTrue(ids.isSuperset(of: [OwnChecks.prefix + "panics", OwnChecks.prefix + "crashes", OwnChecks.prefix + "extensions"]))
+        // The Benchmark & Memory module's "lastTest" check owns the memory test; Diagnostics checks own panics/extensions.
+        let registered = [def("benchmark-memory.lastTest"), def("diagnostics.kernel-panics"), def("diagnostics.extensions")]
+        let collected = Set(HealthRunner.collectDefinitions(registered: registered, fallbacks: fallbacks).map(\.id))
+        XCTAssertFalse(collected.contains(OwnChecks.prefix + "memory-test"))
+        XCTAssertFalse(collected.contains(OwnChecks.prefix + "panics"))
+        XCTAssertFalse(collected.contains(OwnChecks.prefix + "extensions"))
+        XCTAssertTrue(collected.contains(OwnChecks.prefix + "crashes"))
+    }
 }

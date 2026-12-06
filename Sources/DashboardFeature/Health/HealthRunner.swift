@@ -58,7 +58,10 @@ final class HealthRunner: ObservableObject {
         var list = registered
         let foreignIDs = registered.map(\.id).filter { !$0.hasPrefix(OwnChecks.prefix) }.map { $0.lowercased() }
         let ids = Set(registered.map(\.id))
-        for f in fallbacks where !ids.contains(f.definition.id) && !foreignIDs.contains(where: { $0.contains(f.token) }) {
+        // A token may list alternatives separated by "|" ("memory-test|benchmark-memory.lasttest").
+        for f in fallbacks where !ids.contains(f.definition.id) {
+            let tokens = f.token.lowercased().split(separator: "|").map(String.init)
+            if foreignIDs.contains(where: { id in tokens.contains { id.contains($0) } }) { continue }
             list.append(f.definition)
         }
         return list.sorted { ($0.group.rawValue, $0.order) < ($1.group.rawValue, $1.order) }

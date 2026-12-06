@@ -169,6 +169,39 @@ enum OwnChecks {
         }.map(\.name)
     }
 
+    /// `kmutil showloaded --list-only` → bundle ids of loaded kernel extensions that are not Apple's.
+    static func parseThirdPartyKexts(_ out: String) -> [String] {
+        var ids: [String] = []
+        for line in out.split(separator: "\n") {
+            let cols = line.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+            // "Index Refs Address Size Wired Name (Version) UUID <Linked Against>": the name is followed by "(version)".
+            guard let i = cols.firstIndex(where: { $0.hasPrefix("(") && $0.hasSuffix(")") }), i > 0 else { continue }
+            let name = cols[i - 1]
+            guard name.contains("."), !name.hasPrefix("com.apple.") else { continue }
+            if !ids.contains(name) { ids.append(name) }
+        }
+        return ids
+    }
+
+    struct SystemExtension: Equatable {
+        var bundleID: String
+        var state: String
+        var waitingForUser: Bool { state.contains("waiting for user") }
+    }
+
+    /// `systemextensionsctl list` → installed system extensions with their state ("[activated enabled]").
+    static func parseSystemExtensions(_ out: String) -> [SystemExtension] {
+        var list: [SystemExtension] = []
+        for line in out.split(separator: "\n") {
+            let cols = line.split(separator: "\t", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard cols.count >= 6, let stateCol = cols.last, stateCol.hasPrefix("["), cols[1] != "active" else { continue }
+            let bundle = cols[3].split(separator: " ").first.map(String.init) ?? cols[3]
+            guard bundle.contains(".") else { continue }
+            list.append(SystemExtension(bundleID: bundle, state: String(stateCol.dropFirst().dropLast())))
+        }
+        return list
+    }
+
     // MARK: - Verdicts (pure)
 
     static func sipResult(sip: SIPState?, secureBoot: String?) -> HealthCheckResult {
@@ -514,6 +547,65 @@ enum OwnChecks {
         }
     }
 
+    /// Kernel panics in the last 30 days (fallback when the Crashes module does not check them). nil = unreadable.
+    static func panicsResult(panics: Int?) -> HealthCheckResult {
+        let id = prefix + "panics", title = L.s("dash.health.panic.title", "Kernel panics (unexpected restarts)")
+        let action = JumpAction.page(PageID.crashes.rawValue, target: nil)
+        let open = L.s("dash.health.hw.open", "Open Crashes")
+        guard let panics else {
+            return HealthCheckResult(id: id, group: .system, title: title, severity: .notTested,
+                                     summary: L.s("dash.health.hw.unreadable", "The diagnostic reports could not be read (an administrator account is needed)."))
+        }
+        if panics == 0 {
+            return HealthCheckResult(id: id, group: .system, title: title, severity: .ok,
+                                     summary: L.s("dash.health.panic.none", "No kernel panics in the last 30 days."))
+        }
+        return HealthCheckResult(id: id, group: .system, title: title, severity: panics >= 2 ? .critical : .warning,
+                                 summary: L.s("dash.health.panic.found", "{0} kernel panic(s) in the last 30 days: the Mac restarted because of a serious error.", panics),
+                                 advice: L.s("dash.health.panic.advice", "Install macOS updates and remove old drivers or extensions. Open the Crashes page to see what caused it."),
+                                 actionTitle: open, action: action)
+    }
+
+    /// App crash reports in the last 30 days (fallback). Crashes of single apps are information unless there are many.
+    static func crashesResult(crashes: Int) -> HealthCheckResult {
+        let id = prefix + "crashes", title = L.s("dash.health.crash.title", "App crashes")
+        if crashes == 0 {
+            return HealthCheckResult(id: id, group: .system, title: title, severity: .ok,
+                                     summary: L.s("dash.health.crash.none", "No app crash reports in the last 30 days."))
+        }
+        return HealthCheckResult(id: id, group: .system, title: title, severity: crashes > 10 ? .warning : .info,
+                                 summary: L.s("dash.health.crash.found", "{0} app crash report(s) in the last 30 days.", crashes),
+                                 advice: L.s("dash.health.crash.advice", "If one app keeps crashing, update or reinstall it. The Crashes page shows which apps."),
+                                 actionTitle: L.s("dash.health.hw.open", "Open Crashes"), action: .page(PageID.crashes.rawValue, target: nil))
+    }
+
+    /// Third-party kernel extensions and system extensions waiting for approval (fallback; SMD Win "Drivers").
+    static func extensionsResult(kexts: [String]?, systemExtensions: [SystemExtension]?) -> HealthCheckResult {
+        let id = prefix + "extensions", title = L.s("dash.health.ext.title", "Drivers and extensions")
+        let action = JumpAction.page(PageID.extensions.rawValue, target: nil)
+        let open = L.s("dash.health.ext.open", "Open Extensions")
+        guard kexts != nil || systemExtensions != nil else {
+            return HealthCheckResult(id: id, group: .hardware, title: title, severity: .notTested, summary: L.s("dash.health.notReadable", "Could not be read on this Mac."))
+        }
+        let waiting = (systemExtensions ?? []).filter(\.waitingForUser)
+        if !waiting.isEmpty {
+            return HealthCheckResult(id: id, group: .hardware, title: title, severity: .warning,
+                                     summary: L.s("dash.health.ext.waiting", "{0} system extension(s) wait for your approval: {1}.", waiting.count,
+                                                  waiting.prefix(3).map(\.bundleID).joined(separator: ", ")),
+                                     advice: L.s("dash.health.ext.waitingAdvice", "Allow them in System Settings > General > Login Items & Extensions, or remove the app that installed them."),
+                                     actionTitle: L.s("dash.health.openSettings", "Open settings"), action: .url(SettingsPane.loginItems))
+        }
+        let k = kexts ?? []
+        if !k.isEmpty {
+            return HealthCheckResult(id: id, group: .hardware, title: title, severity: .info,
+                                     summary: L.s("dash.health.ext.kexts", "{0} third-party kernel extension(s) loaded: {1}. They run with full rights; keep them up to date.",
+                                                  k.count, k.prefix(3).joined(separator: ", ")),
+                                     actionTitle: open, action: action)
+        }
+        return HealthCheckResult(id: id, group: .hardware, title: title, severity: .ok,
+                                 summary: L.s("dash.health.ext.ok", "No third-party kernel extensions; no extension waits for approval."))
+    }
+
     // MARK: - Definitions (I/O)
 
     static var definitions: [HealthCheckDefinition] {
@@ -597,12 +689,25 @@ enum OwnChecks {
             ("stress", HealthCheckDefinition(id: prefix + "gpu-load", group: .hardware, order: 25, title: { L.s("dash.health.stress.gpuTitle", "Graphics under load") }, timeout: 3) {
                 stressResult(kind: "gpu-stress", record: TestResultStore.shared.latest(kind: "gpu-stress") ?? TestResultStore.shared.latest(kind: "system-stress"), limits: ThermalLimits.gpu)
             }),
-            ("memory-test", HealthCheckDefinition(id: prefix + "memory-test", group: .hardware, order: 40, title: { L.s("dash.health.mem.title", "Memory test") }, timeout: 3) {
+            ("memory-test|benchmark-memory.lasttest", HealthCheckDefinition(id: prefix + "memory-test", group: .hardware, order: 40, title: { L.s("dash.health.mem.title", "Memory test") }, timeout: 3) {
                 memoryTestResult(record: TestResultStore.shared.latest(kind: "memory-test"))
             }),
             ("pressure", HealthCheckDefinition(id: prefix + "memory-pressure", group: .hardware, order: 45, title: { L.s("dash.health.press.title", "Memory pressure") }, timeout: 3) {
                 let m = await MainActor.run { SensorHub.shared.latest?.memory }
                 return memoryPressureResult(m)
+            }),
+            ("panic", HealthCheckDefinition(id: prefix + "panics", group: .system, order: 40, title: { L.s("dash.health.panic.title", "Kernel panics (unexpected restarts)") }, timeout: 10) {
+                panicsResult(panics: scanStability()?.panics)
+            }),
+            ("crash", HealthCheckDefinition(id: prefix + "crashes", group: .system, order: 45, title: { L.s("dash.health.crash.title", "App crashes") }, timeout: 10) {
+                crashesResult(crashes: DashboardHealthScore.stabilityCounts(DashboardHealthScore.scanReports()).crashes)
+            }),
+            ("extension|kext", HealthCheckDefinition(id: prefix + "extensions", group: .hardware, order: 70, title: { L.s("dash.health.ext.title", "Drivers and extensions") }, timeout: 20) {
+                async let km = CommandRunner.run("/usr/bin/kmutil", ["showloaded", "--list-only"], timeout: 15)
+                async let se = CommandRunner.run("/usr/bin/systemextensionsctl", ["list"], timeout: 8)
+                let k = await km, s = await se
+                return extensionsResult(kexts: k.ok || !k.stdout.isEmpty ? parseThirdPartyKexts(k.stdout) : nil,
+                                        systemExtensions: s.ok ? parseSystemExtensions(s.stdout) : nil)
             }),
         ]
     }
@@ -629,6 +734,13 @@ enum OwnChecks {
             return (version, date)
         }
         return (nil, nil)
+    }
+
+    /// Panic and crash counts of the last 30 days; nil when the system DiagnosticReports folder (where panics are
+    /// written) cannot be listed (non-admin users).
+    static func scanStability() -> (panics: Int, crashes: Int)? {
+        guard (try? FileManager.default.contentsOfDirectory(atPath: "/Library/Logs/DiagnosticReports")) != nil else { return nil }
+        return DashboardHealthScore.stabilityCounts(DashboardHealthScore.scanReports())
     }
 
     /// Hardware-error reports of the last 30 days in the system and user DiagnosticReports folders.
