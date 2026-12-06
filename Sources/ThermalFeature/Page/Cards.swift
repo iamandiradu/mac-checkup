@@ -23,6 +23,25 @@ struct PeriodStrip: View {
     }
 }
 
+/// Pure: keeps only the 1 Hz points that fall inside one of the periods (others become nil), so the
+/// test segment of a curve can be drawn over it in another colour. The last value is "now", each earlier one
+/// a second older. An open period (duration 0) lasts until now.
+enum ChartMask {
+    static func mask(_ values: [Double?], periods: [DateInterval], now: Date) -> [Double?] {
+        guard !periods.isEmpty else { return values.map { _ in nil } }
+        let n = values.count
+        return values.enumerated().map { i, v in
+            guard let v else { return nil }
+            let t = now.addingTimeInterval(-Double(n - 1 - i))
+            let inside = periods.contains { p in
+                let end = p.duration == 0 ? now : p.end
+                return t >= p.start.addingTimeInterval(-0.5) && t <= end.addingTimeInterval(0.5)
+            }
+            return inside ? v : nil
+        }
+    }
+}
+
 /// One labelled live chart inside a CPU/GPU card.
 struct LiveChart: View {
     var title: String
@@ -34,6 +53,8 @@ struct LiveChart: View {
     var hover: (Double) -> String
     var periods: [(DateInterval, Color)]
     var window: TimeInterval
+    /// "Red curve while the test runs": the part of the curve inside these periods is redrawn in `tint.color`.
+    var tint: (periods: [DateInterval], color: Color)? = nil
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -49,9 +70,17 @@ struct LiveChart: View {
                               color: Palette.current(scheme).chartGray, fill: false,
                               gridlines: false)
                 }
-                Sparkline(values: values, range: range ?? (secondary.map { Sparkline.resolvedRange(values: values + $0, fixed: nil) }),
+                let yRange = range ?? Sparkline.resolvedRange(values: values + (secondary ?? []), fixed: nil)
+                Sparkline(values: values, range: yRange,
                           color: color, fill: SettingsStore.shared.settings.chartFill,
                           gridlines: SettingsStore.shared.settings.chartGridlines, hoverFormat: hover)
+                if let tint, !tint.periods.isEmpty {
+                    let masked = ChartMask.mask(values, periods: tint.periods, now: Date())
+                    if masked.contains(where: { $0 != nil }) {
+                        Sparkline(values: masked, range: yRange, color: tint.color, fill: false, gridlines: false)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
             .frame(height: 46)
             if !periods.isEmpty { PeriodStrip(periods: periods, window: window, now: Date()) }

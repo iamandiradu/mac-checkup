@@ -62,6 +62,9 @@ public final class FanController: ObservableObject {
 
     private var sub: AnyCancellable?
     private var wakeObserver: NSObjectProtocol?
+    /// When the user last cancelled an automatic-restore prompt; the safety check waits before asking again.
+    private var restoreDeclinedAt: Date?
+    nonisolated static let safetyRetryInterval: TimeInterval = 60
 
     private init() {
         safetyEnabled = SettingsStore.shared.value("thermal-stress.fan.safety", default: true)
@@ -99,6 +102,19 @@ public final class FanController: ObservableObject {
         calls.map { PrivilegedHelper.command(module: ThermalModule.id, arguments: $0) }.joined(separator: " && ")
     }
 
+    /// Script for a manual preset: if any write is refused, the same root shell returns every fan to automatic
+    /// before failing, so a half-applied manual mode can never stay behind (no second prompt needed).
+    nonisolated static func applyScript(for calls: [[String]]) -> String {
+        let auto = PrivilegedHelper.command(module: ThermalModule.id, arguments: ["fan", "auto"])
+        return "{ \(script(for: calls)) ; } || { \(auto) ; exit 1 ; }"
+    }
+
+    /// Pure: may the safety check ask for the admin password now? (No prompt storm after a cancel.)
+    nonisolated static func safetyMayPrompt(declinedAt: Date?, now: Date) -> Bool {
+        guard let d = declinedAt else { return true }
+        return now.timeIntervalSince(d) >= safetyRetryInterval
+    }
+
     var canControl: Bool { !fans.isEmpty && fans.contains { $0.maxRPM != nil } && !writeRejected }
 
     private func handle(_ s: SensorSnapshot) {
@@ -107,7 +123,8 @@ public final class FanController: ObservableObject {
         // Critical limit always wins; the optional safety limit returns to automatic earlier.
         let hottest = [s.cpuTemp, s.gpuTemp].compactMap { $0 }.max() ?? 0
         let critical = min(ThermalLimits.cpu.critical, ThermalLimits.gpu.critical)
-        if hottest >= critical || (safetyEnabled && hottest >= safetyLimit) {
+        if hottest >= critical || (safetyEnabled && hottest >= safetyLimit),
+           Self.safetyMayPrompt(declinedAt: restoreDeclinedAt, now: Date()) {
             lastMessage = L.s("thermal.fan.safety.done", "The temperature reached {0}: the fans went back to automatic so macOS can cool the Mac.", Format.temperature(hottest))
             Task { _ = await restoreAutomatic() }
         }
@@ -119,7 +136,7 @@ public final class FanController: ObservableObject {
         let calls = Self.helperCalls(for: preset, fans: fans)
         guard !calls.isEmpty else { return false }
         busy = true; defer { busy = false }
-        let script = Self.script(for: calls)
+        let script = Self.applyScript(for: calls)
         _ = ChangeJournal.shared.record(ChangeRecord(key: Self.journalKey, module: ThermalModule.id, kind: Self.journalKind,
                                                      title: L.s("thermal.fan.journal", "Fans set to {0}", preset.label),
                                                      detail: script, original: .string("automatic"), applied: .string(preset.name),
@@ -129,15 +146,17 @@ public final class FanController: ObservableObject {
             if !manual { ChangeJournal.shared.forget(key: Self.journalKey) }
             return false
         }
-        let accepted = r.ok && r.stdout.contains("ok") && Self.readBackManual(fans: fans)
+        // The helper reads F<n>Md/F<n>Tg back as root and prints "ok" only when the SMC took the values.
+        let accepted = r.ok && r.stdout.contains("ok")
         if accepted {
             manual = true; self.preset = preset; writeRejected = false
             lastMessage = nil
             ActivityLog.shared.add(tool: L.s("thermal.window.fan-control", "Fan Control"), note: L.s("thermal.fan.journal", "Fans set to {0}", preset.label))
         } else {
-            // Firmware refused manual mode: make sure fans are automatic again and go read-only.
+            // Firmware refused manual mode: the apply script already returned every fan to automatic.
             writeRejected = true
-            if !manual { ChangeJournal.shared.forget(key: Self.journalKey) }
+            manual = false; self.preset = .automatic
+            ChangeJournal.shared.forget(key: Self.journalKey)
             lastMessage = L.s("thermal.fan.rejected", "This Mac's firmware did not accept manual fan control. The fans stay automatic.")
             ActivityLog.shared.add(tool: L.s("thermal.window.fan-control", "Fan Control"), note: lastMessage ?? "", kind: .warn)
         }
@@ -150,9 +169,11 @@ public final class FanController: ObservableObject {
         let script = Self.script(for: [["fan", "auto"]])
         let r = await CommandRunner.runAdmin(script: script, prompt: L.s("thermal.fan.prompt.auto", "Mac Checkup wants to return the fans to automatic control."))
         if r.cancelledByUser {
+            restoreDeclinedAt = Date()
             lastMessage = L.s("thermal.fan.cancelled", "The fans are still under manual control. They return to automatic when Mac Checkup quits or at the next start.")
             return false
         }
+        restoreDeclinedAt = nil
         manual = false; preset = .automatic
         ChangeJournal.shared.forget(key: Self.journalKey)
         ActivityLog.shared.add(tool: L.s("thermal.window.fan-control", "Fan Control"), note: L.s("thermal.fan.auto.done", "Fans returned to automatic"))
@@ -161,15 +182,6 @@ public final class FanController: ObservableObject {
 
     func restoreAfterTest() async {
         if manual { _ = await restoreAutomatic() }
-    }
-
-    /// Unprivileged read-back: did the SMC take manual mode for at least one fan?
-    nonisolated static func readBackManual(fans: [FanReading]) -> Bool {
-        let smc = SMC.shared
-        return fans.contains { f in
-            let v = smc.double("F\(f.index)Md") ?? smc.double("F\(f.index)md")
-            return (v ?? 0) >= 1
-        }
     }
 }
 

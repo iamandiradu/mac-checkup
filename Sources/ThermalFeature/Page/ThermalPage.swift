@@ -148,13 +148,20 @@ public struct ThermalPage: View {
     private func periods(testedBy uses: (StressKind) -> Bool) -> [(DateInterval, Color)] {
         let pal = Palette.current(scheme)
         var out: [(DateInterval, Color)] = []
-        if store.markTests && store.marking == .line { out += stress.testPeriods.map { ($0, pal.critical) } }
+        if store.markTests && store.marking == .line {
+            out += zip(stress.testPeriods, stress.testKinds).filter { uses($0.1) }.map { ($0.0, pal.critical) }
+        }
         if store.markThrottling { out += store.throttlePeriods.map { ($0, pal.warning) } }
         return out
     }
 
-    private func chartColor(tested: Bool) -> Color {
-        tested && store.marking == .tint ? Palette.current(scheme).critical : theme.chart
+    private func chartColor(tested: Bool) -> Color { theme.chart }
+
+    /// Red overlay over the test segments of the curve ("Red curve while the test runs").
+    private func tint(tested: (StressKind) -> Bool) -> (periods: [DateInterval], color: Color)? {
+        guard store.marking == .tint else { return nil }
+        let ps = zip(stress.testPeriods, stress.testKinds).filter { tested($0.1) }.map(\.0)
+        return ps.isEmpty ? nil : (ps, Palette.current(scheme).critical)
     }
 
     private var timeText: String? {
@@ -183,13 +190,13 @@ public struct ThermalPage: View {
                           minMax: SeriesStats(cpuTemps), rangeLabel: store.range.label,
                           charts: [
                             LiveChart(title: L.s("thermal.chart.temp", "Temperature"), value: s?.cpuTemp.map(tempFmt), values: cpuTemps, range: nil,
-                                      color: chartColor(tested: cpuTested), hover: tempFmt, periods: periods(testedBy: \.usesCPU), window: window),
+                                      color: chartColor(tested: cpuTested), hover: tempFmt, periods: periods(testedBy: \.usesCPU), window: window, tint: tint(tested: \.usesCPU)),
                             LiveChart(title: L.s("thermal.chart.load", "Load"), value: s.map { pctFmt($0.cpuLoad) }, values: hub.history(.cpuLoad, last: n),
-                                      range: 0...100, color: chartColor(tested: cpuTested), hover: pctFmt, periods: [], window: window),
+                                      range: 0...100, color: chartColor(tested: cpuTested), hover: pctFmt, periods: [], window: window, tint: tint(tested: \.usesCPU)),
                             LiveChart(title: L.s("thermal.chart.freq", "Speed (P cores, E cores in gray)"),
                                       value: s?.cluster(.performance).flatMap { $0.activeRatio > 0 ? mhzFmt($0.mhz) : nil },
                                       values: hub.history(.pClusterMHz, last: n), secondary: hub.history(.eClusterMHz, last: n), range: nil,
-                                      color: chartColor(tested: cpuTested), hover: mhzFmt, periods: [], window: window),
+                                      color: chartColor(tested: cpuTested), hover: mhzFmt, periods: [], window: window, tint: tint(tested: \.usesCPU)),
                           ],
                           progress: cpuTested ? StressTiming.progress(elapsed: stress.elapsed, stop: stress.running!.stop) : nil,
                           timeText: cpuTested ? timeText : nil, badges: cpuBadges) {
@@ -207,12 +214,12 @@ public struct ThermalPage: View {
                           minMax: SeriesStats(gpuTemps), rangeLabel: store.range.label,
                           charts: [
                             LiveChart(title: L.s("thermal.chart.temp", "Temperature"), value: s?.gpuTemp.map(tempFmt), values: gpuTemps, range: nil,
-                                      color: chartColor(tested: gpuTested), hover: tempFmt, periods: periods(testedBy: \.usesGPU), window: window),
+                                      color: chartColor(tested: gpuTested), hover: tempFmt, periods: periods(testedBy: \.usesGPU), window: window, tint: tint(tested: \.usesGPU)),
                             LiveChart(title: L.s("thermal.chart.load", "Load"), value: s?.gpuLoad.map(pctFmt), values: hub.history(.gpuLoad, last: n),
-                                      range: 0...100, color: chartColor(tested: gpuTested), hover: pctFmt, periods: [], window: window),
+                                      range: 0...100, color: chartColor(tested: gpuTested), hover: pctFmt, periods: [], window: window, tint: tint(tested: \.usesGPU)),
                             LiveChart(title: L.s("thermal.chart.gpufreq", "Speed"), value: s?.gpuMHz.flatMap { $0 > 0 ? mhzFmt($0) : nil },
                                       values: hub.history(.gpuMHz, last: n), range: nil,
-                                      color: chartColor(tested: gpuTested), hover: mhzFmt, periods: [], window: window),
+                                      color: chartColor(tested: gpuTested), hover: mhzFmt, periods: [], window: window, tint: tint(tested: \.usesGPU)),
                           ],
                           progress: gpuTested ? StressTiming.progress(elapsed: stress.elapsed, stop: stress.running!.stop) : nil,
                           timeText: gpuTested ? timeText : nil, badges: gpuBadges) {

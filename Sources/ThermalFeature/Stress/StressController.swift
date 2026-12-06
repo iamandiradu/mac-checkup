@@ -22,6 +22,8 @@ public final class StressController: ObservableObject {
     @Published var toast: Toast?
     /// Periods with a test running (red marks under the charts).
     @Published private(set) var testPeriods: [DateInterval] = []
+    /// What each entry of `testPeriods` loaded (same order), so a GPU-only test is not marked on CPU charts.
+    @Published private(set) var testKinds: [StressKind] = []
     @Published private(set) var startedAt: Date?
 
     struct Toast: Equatable, Identifiable {
@@ -96,6 +98,8 @@ public final class StressController: ObservableObject {
         resetAccumulators()
         toast = nil
         testPeriods.append(DateInterval(start: r.start, duration: 0))
+        testKinds.append(plan.kind)
+        if testPeriods.count > 100 { testPeriods.removeFirst(); testKinds.removeFirst() }
         keepAwake.begin()
         SensorHub.shared.beginBoost()
         AppRouter.shared.setTestRunning(true, on: .thermal)
@@ -156,7 +160,10 @@ public final class StressController: ObservableObject {
         stop(reason: reason, safety: nil, detail: nil)
     }
 
-    private func stop(reason: StressEnd, safety: (component: String, temp: Double?, limit: Double?)?, detail: String?) {
+    /// - Parameter restoreTemporaries: false on the quit path, where `ThermalModule.onTerminate` restores fans and
+    ///   energy modes with ONE combined admin prompt (restoring here as well would ask twice).
+    private func stop(reason: StressEnd, safety: (component: String, temp: Double?, limit: Double?)?, detail: String?,
+                      restoreTemporaries: Bool = true) {
         guard let r = run else { return }
         r.stopFlag.stop()
         let (c, g, m, d) = r.workers()
@@ -205,9 +212,11 @@ public final class StressController: ObservableObject {
                                                             title: L.s("thermal.notify.finished", "Stress test finished"),
                                                             body: result.verdict, page: .thermal), force: reason == .thermalSafety)
         }
-        // Temporary changes made "only for this test" are restored now.
-        EnergyModeStore.shared.testEnded()
-        Task { await FanController.shared.restoreAfterTest() }
+        // Temporary changes made "only for this test" are restored now (at quit, onTerminate does it in one prompt).
+        if restoreTemporaries {
+            EnergyModeStore.shared.testEnded()
+            Task { await FanController.shared.restoreAfterTest() }
+        }
     }
 
     /// Changes the stop time while running (if already exceeded the test stops at the next tick).
@@ -219,7 +228,7 @@ public final class StressController: ObservableObject {
     /// Quit path: stop everything and wait (bounded) for the threads.
     func terminate() {
         guard let r = run else { return }
-        stop(reason: .stoppedByUser)
+        stop(reason: .stoppedByUser, safety: nil, detail: nil, restoreTemporaries: false)
         let (c, g, m, d) = r.workers()
         g?.stop(timeout: 1); c?.stop(timeout: 1); m?.stop(timeout: 0.5); d?.stop(timeout: 0.5)
         DiskLoadWorker.cleanupLeftovers()
