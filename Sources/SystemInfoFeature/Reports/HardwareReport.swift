@@ -86,9 +86,15 @@ public enum HardwareReport {
         return ReportDocument(title: L.s("sysinfo.report.hardwareTitle", "Hardware report"), subtitle: subtitle, generated: now, sections: sections)
     }
 
-    /// Writes the PDF (Core Graphics, shared pagination, branded footer).
-    public static func exportPDF(_ inv: HardwareInventory, to url: URL) throws {
-        try PDFReport.render(document(inv, branding: .current), to: url, author: "Mac Checkup")
+    /// Writes the PDF ("OnePage": cards in two columns like the page, branded footer, page numbers).
+    public static func exportPDF(_ inv: HardwareInventory, to url: URL, branding: Branding = .current) throws {
+        var doc = document(inv, branding: branding)
+        // Smaller drawings fit the half-width cards.
+        for i in doc.sections.indices where doc.sections[i].figure != nil {
+            let key = i == 0 ? Catalog.machineKey(formFactor: inv.machine.formFactor) : Catalog.chipKey
+            doc.sections[i].figure = Catalog.illustration(key, inventory: inv).figure(height: 70)
+        }
+        try CardPDF.render(doc, to: url, branding: branding)
     }
 
     /// Plain text used by "Copy all" and hardware_info.txt.

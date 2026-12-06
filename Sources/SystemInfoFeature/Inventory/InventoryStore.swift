@@ -25,17 +25,19 @@ public final class InventoryStore: ObservableObject {
     public var inventory: HardwareInventory? { state.value }
 
     /// Reads the inventory. Without `force` a load younger than one minute is reused (like SMD Win's reopen rule).
+    @MainActor
     public func load(force: Bool = false) async {
         if !force, let last = lastLoad, Date().timeIntervalSince(last) < 60, state.value != nil { return }
         if !force, let running = loadTask { await running.value; return }
         loadTask?.cancel()
-        let task = Task { await self.run() }
+        let task = Task.detached(priority: .userInitiated) { await self.run() }
         loadTask = task
         await task.value
         loadTask = nil
     }
 
     /// Re-runs one slow data type (Retry on a card that timed out).
+    @MainActor
     public func retry(_ type: String) async {
         await MainActor.run { self.mutate { $0.slow[type] = .pending }; self.readingSlow = true }
         let (data, status) = await InventoryCollector.profile(type)
@@ -50,6 +52,7 @@ public final class InventoryStore: ObservableObject {
     }
 
     /// Returns a complete inventory for reports (waits for the slow types when needed).
+    @MainActor
     public func inventoryForReport() async -> HardwareInventory {
         if let inv = state.value, !inv.slow.values.contains(.pending), lastLoad != nil { return inv }
         await load()

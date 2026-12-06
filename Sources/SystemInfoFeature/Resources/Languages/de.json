@@ -234,6 +234,7 @@
   "sysinfo.prot.sip": "Systemintegritätsschutz",
   "sysinfo.readingDetails": "Details werden gelesen…",
   "sysinfo.report.allGood": "Nichts erfordert Aufmerksamkeit",
+  "sysinfo.report.continued": "(Fortsetzung)",
   "sysinfo.report.fullTitle": "Systembericht",
   "sysinfo.report.graphics": "Grafik und Displays",
   "sysinfo.report.hardwareTitle": "Hardwarebericht",
