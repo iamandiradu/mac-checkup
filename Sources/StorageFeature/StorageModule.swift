@@ -93,20 +93,27 @@ enum StorageHealth {
         return (Double(free) / Double(total), free)
     }
 
-    static func internalDisks() -> [PhysicalDisk]? {
-        guard case .success(let all) = DiskCollector.collect() else { return nil }
+    /// Internal disks, collected off the cooperative pool (diskutil and IOKit calls block).
+    static func internalDisks() async -> [PhysicalDisk]? {
+        let collected = await Task.detached(priority: .utility) { DiskCollector.collect() }.value
+        guard case .success(let all) = collected else { return nil }
         return all.filter { $0.isInternal }
+    }
+
+    /// The same verdict every screen shows (same history and free-space input as `StorageStore.verdict`).
+    static func verdict(_ d: PhysicalDisk) -> DriveVerdictResult {
+        DriveVerdict.evaluate(disk: d, history: SmartHistory.load(from: SmartHistory.url(forKey: d.historyKey)),
+                              freeFraction: StorageStore.mainVolume(of: d)?.freeFraction)
     }
 
     static let checks: [HealthCheckDefinition] = [
         HealthCheckDefinition(id: "storage.drive-health", group: .storage, order: 0, title: { L.s("storage.hc.health", "Drive health") }, timeout: 30) {
             let open = JumpAction.page(PageID.storage.rawValue, target: "smart")
-            guard let disks = internalDisks(), !disks.isEmpty else {
+            guard let disks = await internalDisks(), !disks.isEmpty else {
                 return HealthCheckResult(id: "storage.drive-health", group: .storage, title: L.s("storage.hc.health", "Drive health"), severity: .notTested,
                                          summary: L.s("storage.hc.health.none", "The drives could not be read."))
             }
-            let results = disks.map { d in (d, DriveVerdict.evaluate(disk: d, history: SmartHistory.load(from: SmartHistory.url(forKey: d.historyKey)),
-                                                                     freeFraction: nil)) }
+            let results = disks.map { d in (d, verdict(d)) }
             let worst = results.max { $0.1.severity < $1.1.severity }!
             return HealthCheckResult(id: "storage.drive-health", group: .storage, title: L.s("storage.hc.health", "Drive health"), severity: worst.1.severity,
                                      summary: "\(worst.0.model): \(worst.1.headline)",
@@ -126,7 +133,7 @@ enum StorageHealth {
                                      action: sev >= .warning ? .page(PageID.storage.rawValue, target: "space") : nil)
         },
         HealthCheckDefinition(id: "storage.smart-trend", group: .storage, order: 2, title: { L.s("storage.hc.trend", "SMART trend") }, timeout: 30) {
-            guard let disks = internalDisks() else {
+            guard let disks = await internalDisks() else {
                 return HealthCheckResult(id: "storage.smart-trend", group: .storage, title: L.s("storage.hc.trend", "SMART trend"), severity: .notTested,
                                          summary: L.s("storage.hc.health.none", "The drives could not be read."))
             }
@@ -169,10 +176,7 @@ enum StorageReport {
                                   summary: L.s("storage.hc.health.none", "The drives could not be read."))]
         }
         var verdicts: [(PhysicalDisk, DriveVerdictResult)] = []
-        for d in disks {
-            let h = SmartHistory.load(from: SmartHistory.url(forKey: d.historyKey))
-            verdicts.append((d, DriveVerdict.evaluate(disk: d, history: h, freeFraction: StorageStore.mainVolume(of: d)?.freeFraction)))
-        }
+        for d in disks { verdicts.append((d, StorageHealth.verdict(d))) }
         let worst = Severity.worst(verdicts.map { $0.1.severity })
         let diskTable = ReportTable(headers: [L.s("storage.report.drive", "Drive"), L.s("storage.report.size", "Size"), L.s("storage.report.bus", "Connection"),
                                               L.s("storage.report.state", "State")],
@@ -213,13 +217,15 @@ enum StorageDiagnostics {
     static let contributions: [DiagnosticContribution] = [
         DiagnosticContribution(id: "storage.disks", title: { L.s("storage.diag.disks", "Drives and SMART data") },
                                detail: { "disks.json, smart-history.json, diskutil-list.txt" }) { folder, redact in
-            if case .success(var disks) = DiskCollector.collect() {
-                if redact { for i in disks.indices { disks[i].serial = nil; disks[i].smart?.serial = nil } }
-                try? AppPaths.writeJSON(disks, to: folder.appendingPathComponent("disks.json"))
+            let collected = await Task.detached(priority: .utility) { DiskCollector.collect() }.value
+            if case .success(var disks) = collected {
+                // History is keyed by serial: load it before the serials are removed.
                 var hist: [String: [SmartSample]] = [:]
                 for (n, d) in disks.enumerated() {
-                    hist[redact ? "disk\(n)-\(d.model)" : d.historyKey] = SmartHistory.load(from: SmartHistory.url(forKey: d.historyKey))
+                    hist[redact ? "\(d.id)-\(n)-\(d.model)" : d.historyKey] = SmartHistory.load(from: SmartHistory.url(forKey: d.historyKey))
                 }
+                if redact { for i in disks.indices { disks[i].serial = nil; disks[i].smart?.serial = nil } }
+                try? AppPaths.writeJSON(disks, to: folder.appendingPathComponent("disks.json"))
                 try? AppPaths.writeJSON(hist, to: folder.appendingPathComponent("smart-history.json"))
             }
             let r = await CommandRunner.run("/usr/sbin/diskutil", ["list"], timeout: 20)

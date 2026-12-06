@@ -158,7 +158,8 @@ public final class SurfaceScan: ObservableObject {
         case .device(let bsd):
             mode = .device
             title = "/dev/r" + bsd
-            task = Task { await DeviceScanEngine.run(bsd: bsd, startBlock: 0, flag: flag) }
+            let chunkMiB = disk.map(DeviceScanEngine.chunkMiB(for:)) ?? 4
+            task = Task { await DeviceScanEngine.run(bsd: bsd, startBlock: 0, chunkMiB: chunkMiB, flag: flag) }
         }
         Task { await watchLoop() }
     }
@@ -198,6 +199,17 @@ public final class SurfaceScan: ObservableObject {
     }
 
     func skipped() { progress.skippedFiles += 1 }
+
+    /// Applies a batch of engine events and publishes once (keeps main-actor hops to a few per second).
+    func ingest(_ events: [ScanEvent]) {
+        for e in events {
+            switch e {
+            case .block(let ms, let bytes, let item, let error): record(blockMillis: ms, bytes: bytes, item: item, error: error)
+            case .skipped: skipped()
+            }
+        }
+        publish()
+    }
 
     func publish() {
         progress.elapsed = Date().timeIntervalSince(startTime)
@@ -261,9 +273,12 @@ public final class SurfaceScan: ObservableObject {
             if Date().timeIntervalSince(lastCheck) >= ScanWatchdog.interval, let id = diskID, var wd = watchdog {
                 lastCheck = Date()
                 let disk = StorageStore.shared.disk(id)
+                let current = disk?.smart
+                let usb = disk?.busProtocol.lowercased().contains("usb") ?? false
+                // Fresh reading from the disk's own source; nil (no SMART) keeps the watchdog on temperature only.
                 let smart = await Task.detached(priority: .utility) { () -> SmartData? in
-                    NVMeSMARTReader.readAll()[id]?.smart
-                }.value ?? disk?.smart
+                    SmartReader.readFresh(bsd: id, current: current, usb: usb)
+                }.value
                 let temp = (disk?.kind == .appleInternal ? SensorHub.shared.latest?.ssdTemp : nil) ?? smart?.temperatureC
                 switch wd.evaluate(smart: smart, temperature: temp) {
                 case .proceed: break
@@ -306,6 +321,27 @@ final class StopFlag: @unchecked Sendable {
     }
 }
 
+/// One engine observation, batched before it reaches the main actor.
+enum ScanEvent: Sendable {
+    case block(ms: Double, bytes: Int, item: String?, error: Bool)
+    case skipped
+}
+
+/// Collects engine events on the background thread and hands them to the main actor in batches.
+final class ScanEventBatch {
+    private var events: [ScanEvent] = []
+    private var last = Date()
+    func add(_ e: ScanEvent) { events.append(e) }
+    /// Sends the batch when 0.25 s passed or many events piled up (or always when `force`).
+    func flushIfDue(force: Bool = false) async {
+        guard !events.isEmpty, force || events.count >= 5000 || Date().timeIntervalSince(last) >= 0.25 else { return }
+        let batch = events
+        events.removeAll(keepingCapacity: true)
+        last = Date()
+        await MainActor.run { SurfaceScan.shared.ingest(batch) }
+    }
+}
+
 /// Unprivileged: reads every readable file of a volume uncached, in 4 MiB blocks, timing each block.
 enum FileScanEngine {
     static let block = 4 * 1024 * 1024
@@ -320,14 +356,18 @@ enum FileScanEngine {
         }
         guard let buf = UnsafeMutableRawPointer.allocateAligned(block) else { return }
         defer { buf.deallocate() }
-        var lastPublish = Date()
+        let batch = ScanEventBatch()
         while let url = en.nextObject() as? URL {
-            if flag.isStopped || !flag.waitWhilePaused() { break }
+            if flag.isStopped { break }
+            if flag.isPaused {
+                await batch.flushIfDue(force: true)
+                if !flag.waitWhilePaused() { break }
+            }
             guard let rv = try? url.resourceValues(forKeys: Set(keys)) else { continue }
             if let vid = rv.volumeIdentifier as? NSObject, let rootVol, !vid.isEqual(rootVol) { en.skipDescendants(); continue }
             guard rv.isRegularFile == true, rv.isSymbolicLink != true, (rv.fileSize ?? 0) > 0 else { continue }
             let fd = open(url.path, O_RDONLY | O_NONBLOCK)
-            if fd < 0 { await MainActor.run { SurfaceScan.shared.skipped() }; continue }
+            if fd < 0 { batch.add(.skipped); await batch.flushIfDue(); continue }
             _ = fcntl(fd, F_NOCACHE, 1)
             var offset: off_t = 0
             while !flag.isStopped {
@@ -336,26 +376,24 @@ enum FileScanEngine {
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6
                 if n < 0 {
                     let err = errno
-                    if err == EIO || err == ENXIO {
-                        await MainActor.run { SurfaceScan.shared.record(blockMillis: ms, bytes: block, item: url.path, error: true) }
-                    } else {
-                        await MainActor.run { SurfaceScan.shared.skipped() }
-                    }
+                    batch.add(err == EIO || err == ENXIO ? .block(ms: ms, bytes: block, item: url.path, error: true) : .skipped)
                     break
                 }
                 if n == 0 { break }
                 let slow = SurfaceScan.classify(blockMillis: ms).rawValue >= BlockSpeed.slow.rawValue
-                await MainActor.run { SurfaceScan.shared.record(blockMillis: ms, bytes: n, item: slow ? url.path : nil, error: false) }
+                batch.add(.block(ms: ms, bytes: n, item: slow ? url.path : nil, error: false))
                 offset += off_t(n)
                 if n < block { break }
-                if !flag.waitWhilePaused() { break }
+                await batch.flushIfDue()
+                if flag.isPaused {
+                    await batch.flushIfDue(force: true)
+                    if !flag.waitWhilePaused() { break }
+                }
             }
             close(fd)
-            if Date().timeIntervalSince(lastPublish) > 0.5 {
-                lastPublish = Date()
-                await MainActor.run { SurfaceScan.shared.publish() }
-            }
+            await batch.flushIfDue()
         }
+        await batch.flushIfDue(force: true)
         await MainActor.run { SurfaceScan.shared.finish() }
     }
 }
@@ -367,16 +405,22 @@ extension UnsafeMutableRawPointer {
     }
 }
 
-/// Raw device scan through the root helper: `MacCheckup --helper storage scan diskN <start>` writes one line per
-/// block into a temp file this engine tails. Stopping = deleting that file (the helper sees its output unlinked).
+/// Raw device scan through the root helper: `MacCheckup --helper storage scan diskN <start> <chunkMiB>` writes one line
+/// per block into a temp file this engine tails. Stopping = deleting that file (the helper sees its output unlinked).
 enum DeviceScanEngine {
-    static func run(bsd: String, startBlock: Int, flag: StopFlag) async {
+    /// Block size of the raw scan: 1 MiB on hard disks, USB and SD media (as SMD Win), 4 MiB on SSDs. Pure.
+    static func chunkMiB(for d: PhysicalDisk) -> Int {
+        if d.isRotational || [.usbStick, .sdCard].contains(d.kind) || d.busProtocol.lowercased().contains("usb") { return 1 }
+        return 4
+    }
+
+    static func run(bsd: String, startBlock: Int, chunkMiB: Int, flag: StopFlag) async {
         guard DiskutilParser.isWholeDiskName(bsd) else { return }
         var next = startBlock
-        var blockBytes = 4 * 1024 * 1024
+        var blockBytes = chunkMiB * 1024 * 1024
         var lastError: String?
         while !flag.isStopped {
-            let seg = await segment(bsd: bsd, from: next, flag: flag, blockBytes: &blockBytes)
+            let seg = await segment(bsd: bsd, from: next, chunkMiB: chunkMiB, flag: flag, blockBytes: &blockBytes)
             next = seg.nextBlock
             if seg.cancelled {
                 flag.stop()
@@ -394,12 +438,12 @@ enum DeviceScanEngine {
 
     struct Segment { var nextBlock: Int; var done: Bool; var cancelled: Bool; var error: String? }
 
-    static func segment(bsd: String, from start: Int, flag: StopFlag, blockBytes: inout Int) async -> Segment {
+    static func segment(bsd: String, from start: Int, chunkMiB: Int, flag: StopFlag, blockBytes: inout Int) async -> Segment {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("MacCheckupScan", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let out = dir.appendingPathComponent("scan-\(bsd)-\(UUID().uuidString).txt")
         FileManager.default.createFile(atPath: out.path, contents: nil)   // user-owned, so the app can delete it to stop
-        let script = PrivilegedHelper.command(module: StorageModule.id, arguments: ["scan", bsd, String(start)])
+        let script = PrivilegedHelper.command(module: StorageModule.id, arguments: ["scan", bsd, String(start), String(chunkMiB)])
             + " >> " + CommandRunner.shellQuote(out.path) + " 2>/dev/null"
         let prompt = L.s("storage.scan.admin-prompt", "Mac Checkup needs your password to read the whole disk (read-only).")
         let admin = Task.detached { await CommandRunner.runAdmin(script: script, prompt: prompt, timeout: 48 * 3600) }
@@ -480,17 +524,31 @@ enum HelperLine: Equatable {
 }
 
 /// Root helper body (runs as root through `CommandRunner.runAdmin`). Accepts only:
-/// `scan <diskN> <startBlock>` (sequential read of the whole device) and `access <diskN> <count>` (random 4 KiB reads).
-/// Read-only; stops when its output file is deleted, when stdout fails or on SIGTERM.
+/// `scan <diskN> <startBlock> [1|4]` (sequential read of the whole device in 1 or 4 MiB blocks) and
+/// `access <diskN> <count>` (random 4 KiB reads). Read-only; stops when its output file is deleted, when stdout fails
+/// or on SIGTERM.
 enum StorageHelper {
     static let DKIOCGETBLOCKSIZE: UInt = 0x40046418
     static let DKIOCGETBLOCKCOUNT: UInt = 0x40086419
 
+    /// Pure argument check: the only accepted forms. Returns (mode, disk, number, chunk bytes) or nil.
+    static func validate(_ args: [String]) -> (mode: String, disk: String, n: Int, chunk: Int)? {
+        guard (3...4).contains(args.count), ["scan", "access"].contains(args[0]), DiskutilParser.isWholeDiskName(args[1]),
+              let n = Int(args[2]), n >= 0, n < Int(Int32.max) else { return nil }
+        var chunkMiB = 4
+        if args.count == 4 {
+            guard args[0] == "scan", let c = Int(args[3]), [1, 4].contains(c) else { return nil }
+            chunkMiB = c
+        }
+        if args[0] == "access", n > 100_000 { return nil }
+        return (args[0], args[1], n, chunkMiB * 1024 * 1024)
+    }
+
     static func main(_ args: [String]) -> Int32 {
-        guard args.count == 3, ["scan", "access"].contains(args[0]), DiskutilParser.isWholeDiskName(args[1]),
-              let n = Int(args[2]), n >= 0, n < Int(Int32.max) else { return 64 }
+        guard let v = validate(args) else { return 64 }
+        let n = v.n
         setvbuf(stdout, nil, _IOLBF, 0)
-        let fd = open("/dev/r" + args[1], O_RDONLY)
+        let fd = open("/dev/r" + v.disk, O_RDONLY)
         guard fd >= 0 else { fputs("error open \(errno)\n", stderr); return 2 }
         defer { close(fd) }
         _ = fcntl(fd, F_NOCACHE, 1)
@@ -502,8 +560,8 @@ enum StorageHelper {
             var st = stat()
             return fstat(STDOUT_FILENO, &st) != 0 || ((st.st_mode & S_IFMT) == S_IFREG && st.st_nlink == 0)
         }
-        if args[0] == "scan" {
-            let chunk = 4 * 1024 * 1024
+        if v.mode == "scan" {
+            let chunk = v.chunk
             print("geometry \(bs) \(count) \(chunk)")
             guard let buf = UnsafeMutableRawPointer.allocateAligned(chunk) else { return 4 }
             defer { buf.deallocate() }
