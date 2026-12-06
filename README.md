@@ -14,6 +14,22 @@ log, startup apps → Login Items, and so on). See [Credits](#credits).
 > (Mac16,8, M4 Pro, macOS 27.2): the hardware acceptance pass in [`docs/PLAN.md`](docs/PLAN.md#14-status)
 > passed on 2026-12-06. See [Known limitations](#known-limitations).
 
+![Dashboard: live row per component with temperature, load and history](docs/screenshots/dashboard.png)
+
+## Screenshots
+
+| | |
+|---|---|
+| ![System Information](docs/screenshots/system-info.png) | ![Temperatures & Stress](docs/screenshots/temp-stress.png) |
+| **System Information:** the whole Mac on one screen | **Temp & Stress:** sensors, fans, stress tests, energy mode |
+| ![Benchmark](docs/screenshots/benchmark.png) | ![Storage](docs/screenshots/storage.png) |
+| **Benchmark:** pre-checks and 1-10 marks per part | **Storage:** drives, volumes, activity, maintenance |
+| ![Memory](docs/screenshots/memory.png) | ![Power](docs/screenshots/power.png) |
+| **Memory:** usage, unified memory, top apps, memory test | **Power:** battery health, runtime, Low Power Mode |
+
+Screenshots are from an M4 Pro MacBook Pro. Serial numbers, model number, IP and MAC addresses, device and
+computer names, dates, battery figures and app lists are blurred.
+
 ## Install
 
 One line, in Terminal. It downloads the source, builds the app for your Mac, installs it in `/Applications`
