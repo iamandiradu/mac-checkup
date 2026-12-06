@@ -81,6 +81,10 @@ struct RowDetail: Equatable, Identifiable {
     var label: String
     var value: String
     var severity: Severity? = nil
+    /// 0…1 usage bar drawn under the line (volume space use).
+    var usage: Double? = nil
+    /// 0…4 Wi-Fi signal bars drawn beside the value.
+    var signalBars: Int? = nil
     var id: String { label }
 }
 
@@ -356,7 +360,7 @@ enum RowModels {
             let sev = diskSeverity(usedPercent: v.usedPercent, known: true)
             details.append(RowDetail(label: v.name,
                                      value: L.s("dash.disk.freeOf", "{0} free of {1}", Format.bytes(v.availableBytes), Format.bytes(v.totalBytes)),
-                                     severity: sev >= .warning ? sev : nil))
+                                     severity: sev >= .warning ? sev : nil, usage: min(1, max(0, v.usedPercent / 100))))
         }
         let footer = [
             RowFooterCell(label: L.s("dash.disk.read", "Read"), value: Format.rate(s.diskReadBps)),
@@ -402,7 +406,8 @@ enum RowModels {
             if let q = signalQuality(rssi: link.rssi) {
                 var v = L.s("dash.net.signalValue", "{0} % ({1} dBm)", Int(q.rounded()), link.rssi ?? 0)
                 if let ssid = link.ssid { v = ssid + " · " + v }
-                details.append(RowDetail(label: L.s("dash.net.signal", "Wi-Fi signal"), value: v, severity: q < weakSignalPercent ? .warning : nil))
+                details.append(RowDetail(label: L.s("dash.net.signal", "Wi-Fi signal"), value: v, severity: q < weakSignalPercent ? .warning : nil,
+                                         signalBars: signalBars(quality: q)))
             }
             if let ip = link.ipv4 { details.append(RowDetail(label: L.s("dash.net.ip", "IP address"), value: ip)) }
             if let line = gatewayDNSLine(gateway: link.router, dns: link.dns) {

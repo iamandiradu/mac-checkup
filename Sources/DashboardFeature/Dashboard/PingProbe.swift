@@ -45,7 +45,10 @@ final class PingProbe: ObservableObject {
         guard !inFlight else { return }
         inFlight = true
         Task.detached(priority: .utility) {
-            let r = await CommandRunner.run("/sbin/ping", ["-c", "1", "-W", "1000", "-n", configured], timeout: 3)
+            // /sbin/ping is IPv4 only; IPv6 literals go to ping6 (which has no -W: the runner timeout bounds it).
+            let r = Self.isIPv6Literal(configured)
+                ? await CommandRunner.run("/sbin/ping6", ["-c", "1", "-n", configured], timeout: 3)
+                : await CommandRunner.run("/sbin/ping", ["-c", "1", "-W", "1000", "-n", configured], timeout: 3)
             let ms = PingProbe.parseLatency(r.stdout)
             await MainActor.run {
                 self.inFlight = false
@@ -69,6 +72,8 @@ final class PingProbe: ObservableObject {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:")
         return s.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
+
+    static func isIPv6Literal(_ s: String) -> Bool { s.contains(":") }
 
     static func stats(_ history: [Double?]) -> Stats {
         let ok = history.compactMap { $0 }

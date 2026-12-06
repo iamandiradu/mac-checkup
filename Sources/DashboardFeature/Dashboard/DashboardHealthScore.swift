@@ -10,6 +10,8 @@ enum DashboardHealthScore {
         var memoryBytes: UInt64
         /// `diskutil info` SMARTStatus of the start-up disk: true = Failing, false = Verified, nil = unknown.
         var smartFailing: Bool?
+        /// NVMe health log of the internal SSD (wear, spare); nil when it cannot be read.
+        var nvme: NVMeHealth? = nil
         var bootFreePercent: Double?
         var hasBattery: Bool
         var batteryHealthPercent: Double?
@@ -42,15 +44,20 @@ enum DashboardHealthScore {
         // B. Memory amount: 8 GB = 60, 16 GB = 85, 24 GB or more = 100.
         let gb = Double(i.memoryBytes) / 1_073_741_824
         let ram = gb >= 24 ? 100 : gb >= 16 ? 85 : gb >= 8 ? 60 : gb >= 4 ? 30 : 0
-        // C. Storage: internal storage is always an SSD, so no HDD penalty; SMART failing and free space count.
+        // C. Storage: internal storage is always an SSD, so no HDD penalty; SMART status, NVMe wear/spare
+        // and free space count.
         var disk = 100
-        if i.smartFailing == true { disk -= 60 }
+        let failing = i.smartFailing == true || i.nvme?.failing == true
+        var penalty = i.nvme?.scorePenalty ?? 0
+        if i.smartFailing == true, i.nvme?.failing != true { penalty += 60 }
+        disk -= penalty
         if let free = i.bootFreePercent {
             if free < 5 { disk -= 20 } else if free < 10 { disk -= 10 } else if free < 20 { disk -= 3 }
         }
         disk = max(0, min(100, disk))
-        let diskLabel = i.smartFailing == true ? L.s("dash.score.failing", "failing")
-            : (i.bootFreePercent.map { L.s("dash.score.free", "{0} free", Format.percent($0)) } ?? "SSD")
+        let diskLabel = failing ? L.s("dash.score.failing", "failing")
+            : (i.nvme.flatMap { $0.percentageUsed >= 70 ? $0.percentageUsed : nil }.map { L.s("dash.score.wear", "{0} worn", Format.percent($0)) }
+                ?? i.bootFreePercent.map { L.s("dash.score.free", "{0} free", Format.percent($0)) } ?? "SSD")
         // D. Battery wear (desktops: no penalty).
         var bat = 100, batLabel = L.s("dash.score.na", "n/a")
         if i.hasBattery, let h = i.batteryHealthPercent {
@@ -99,8 +106,9 @@ enum DashboardHealthScore {
         let m = MachineInfo.current
         let smart = await CommandRunner.run("/usr/sbin/diskutil", ["info", "-plist", "/"], timeout: 10)
         let failing = parseSMART(smart.stdout)
+        let nvme = NVMeHealthReader.readInternal()
         let counts = stabilityCounts(scanReports())
-        return Inputs(cpuMaxTemp: cpuHistory.compactMap { $0 }.max(), memoryBytes: m.physicalMemoryBytes, smartFailing: failing,
+        return Inputs(cpuMaxTemp: cpuHistory.compactMap { $0 }.max(), memoryBytes: m.physicalMemoryBytes, smartFailing: failing, nvme: nvme,
                       bootFreePercent: bootVolume.map { 100 - $0.usedPercent }, hasBattery: m.hasBattery,
                       batteryHealthPercent: battery?.healthPercent, panics30d: counts.panics, crashes30d: counts.crashes)
     }

@@ -104,6 +104,14 @@ final class DashboardStore: ObservableObject {
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .sink { [weak self] _ in self?.refreshGPU() }
             .store(in: &cancellables)
+        // After sleep the link (IP, router, Wi-Fi) is usually different: re-read it instead of waiting for the timer.
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if self.isActive { self.refreshSlow() } }
+            }
+            .store(in: &cancellables)
         refreshSlow()
         refreshProcesses()
         refreshHealthInputs()

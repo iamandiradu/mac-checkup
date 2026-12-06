@@ -169,8 +169,9 @@ final class HealthRunner: ObservableObject {
                 let value = await operation()
                 if gate.claim() { cont.resume(returning: value) }
             }
-            Task {
-                try? await Task.sleep(nanoseconds: UInt64(max(0.01, seconds) * 1_000_000_000))
+            // The deadline runs on a dispatch queue, not in the Swift concurrency pool: a check from another
+            // module that blocks its thread cannot starve the pool and keep the timeout from firing.
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + max(0.01, seconds)) {
                 if gate.claim() {
                     work.cancel()
                     cont.resume(returning: nil)

@@ -143,9 +143,53 @@ struct ComponentRow: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(L.s("dash.details", "DETAILS")).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             ForEach(model.details) { d in
-                FactRow(d.label, d.value, severity: d.severity).font(.caption).lineLimit(1)
+                HStack(spacing: 4) {
+                    FactRow(d.label, d.value, severity: d.severity).font(.caption).lineLimit(1)
+                    if let bars = d.signalBars { SignalBars(bars: bars, severity: d.severity) }
+                }
+                if let usage = d.usage { UsageBar(fraction: usage, severity: d.severity) }
             }
             Spacer(minLength: 0)
         }
+    }
+}
+
+/// Thin space-use bar under a volume line (APFS volume usage).
+struct UsageBar: View {
+    let fraction: Double
+    let severity: Severity?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let p = Palette.current(scheme)
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.18))
+                Capsule().fill(severity.map { p.color(for: $0) } ?? Color.accentColor)
+                    .frame(width: max(2, geo.size.width * min(1, max(0, fraction))))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Four Wi-Fi signal bars; the weak-signal colour comes from the detail's severity.
+struct SignalBars: View {
+    let bars: Int
+    let severity: Severity?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let p = Palette.current(scheme)
+        HStack(alignment: .bottom, spacing: 1.5) {
+            ForEach(1...4, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(i <= bars ? (severity.map { p.color(for: $0) } ?? Color.primary.opacity(0.75)) : Color.secondary.opacity(0.25))
+                    .frame(width: 3, height: CGFloat(3 + i * 2))
+            }
+        }
+        .frame(height: 11, alignment: .bottom)
+        .accessibilityLabel(L.s("dash.net.bars", "{0} of 4 bars", bars))
     }
 }
