@@ -118,7 +118,7 @@ public enum AppPaths
 ```swift
 /// Single source for the version string shown in About, Settings, reports and the log.
 public enum AppVersion
-    public static let fallbackVersion = "0.1.0"
+    public static let fallbackVersion = "0.1.1"
     public static var version: String
     public static var build: String
     public static var buildDate: String?
