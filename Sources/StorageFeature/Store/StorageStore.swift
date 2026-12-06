@@ -137,9 +137,14 @@ public final class StorageStore: ObservableObject {
     }
 
     /// Reads the unified log for disk errors (slow, on request, cached 60 s).
+    private var logReadAt: Date?
+
     public func readLog() async {
         if case .loading = logState { return }
+        // `log show` over 7 days is slow: a result younger than 60 s is reused (as SMD Win does).
+        if case .loaded = logState, let t = logReadAt, Date().timeIntervalSince(t) < 60 { return }
         logState = .loading
+        defer { logReadAt = Date() }
         if let r = await ExtraChecks.readLogErrors() {
             logState = .loaded(r)
         } else {
