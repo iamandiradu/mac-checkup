@@ -63,6 +63,9 @@ public enum AutoClean {
     static let browserCacheFolders = ["Google/Chrome", "com.google.Chrome", "Firefox", "Mozilla", "com.microsoft.edgemac",
                                       "Microsoft Edge", "BraveSoftware", "com.brave.Browser", "Vivaldi", "com.operasoftware.Opera", "Arc", "company.thebrowser.Browser"]
 
+    /// The per-user temporary folder (overridable so tests can place a fake home inside the real temp folder).
+    nonisolated(unsafe) static var temporaryRoot: () -> URL = { FileManager.default.temporaryDirectory }
+
     /// Folders cleaning may touch, relative to the user's home or absolute.
     static func allowedRoots(home: URL) -> [URL] {
         [home.appendingPathComponent("Library/Caches"),
@@ -72,7 +75,7 @@ public enum AutoClean {
          home.appendingPathComponent("Library/Developer/CoreSimulator/Caches"),
          home.appendingPathComponent("Library/Application Support/MobileSync/Backup"),
          home.appendingPathComponent(".Trash"),
-         FileManager.default.temporaryDirectory,
+         temporaryRoot(),
          URL(fileURLWithPath: "/Library/Caches"),
          URL(fileURLWithPath: "/private/var/log"),
          URL(fileURLWithPath: "/Library/Updates")]
@@ -84,8 +87,8 @@ public enum AutoClean {
     public static func isAllowed(_ url: URL, home: URL) -> Bool {
         let std = url.standardizedFileURL
         if std.pathComponents.contains("..") { return false }
-        let resolved = std.resolvingSymlinksInPath().path
-        let homeResolved = home.standardizedFileURL.resolvingSymlinksInPath().path
+        let resolved = resolvedPath(std)
+        let homeResolved = resolvedPath(home.standardizedFileURL)
         let forbidden = [homeResolved, homeResolved + "/Documents", homeResolved + "/Desktop", homeResolved + "/Downloads",
                          homeResolved + "/Library", "/", "/System", "/Applications", "/Users", "/Library"]
         if forbidden.contains(resolved) { return false }
@@ -98,10 +101,26 @@ public enum AutoClean {
             return name.hasPrefix("Install macOS") && name.hasSuffix(".app")
         }
         for root in allowedRoots(home: home) {
-            let r = root.standardizedFileURL.resolvingSymlinksInPath().path
+            let r = resolvedPath(root.standardizedFileURL)
             if resolved.hasPrefix(r + "/") { return true }
         }
         return false
+    }
+
+    /// Resolves symlinks of the deepest existing ancestor and appends the rest, so a link inside an allowed
+    /// root is followed even when the final item does not exist (yet).
+    static func resolvedPath(_ url: URL) -> String {
+        var existing = url
+        var rest: [String] = []
+        let fm = FileManager.default
+        while existing.path != "/" && !fm.fileExists(atPath: existing.path) && (try? fm.destinationOfSymbolicLink(atPath: existing.path)) == nil {
+            rest.insert(existing.lastPathComponent, at: 0)
+            existing.deleteLastPathComponent()
+        }
+        var base = existing.resolvingSymlinksInPath().path
+        // Foundation strips /private from /private/var; put it back so roots and items compare equally.
+        for p in ["/var", "/tmp", "/etc"] where base == p || base.hasPrefix(p + "/") { base = "/private" + base }
+        return rest.isEmpty ? base : (base as NSString).appendingPathComponent(rest.joined(separator: "/"))
     }
 
     // MARK: Scan
@@ -187,7 +206,7 @@ public enum AutoClean {
         let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isRegularFileKey, .contentModificationDateKey, .creationDateKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey]
         guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { return [] }
         let uid = getuid()
-        let rootDepth = root.pathComponents.count
+        let rootPath = root.resolvingSymlinksInPath().path
         for case let url as URL in en {
             guard let v = try? url.resourceValues(forKeys: Set(keys)) else { continue }
             if v.isSymbolicLink == true { continue }
@@ -199,11 +218,17 @@ public enum AutoClean {
             var st = stat()
             if lstat(url.path, &st) == 0, st.st_uid != uid, root.path.hasPrefix(home.path) { continue }
             guard isAllowed(url, home: home) else { continue }
-            let comps = url.pathComponents
-            let top = topLevel ?? (comps.count > rootDepth ? comps[rootDepth] : url.lastPathComponent)
+            let top = topLevel ?? topComponent(of: url, under: rootPath)
             out.append(CleanItem(url: url, bytes: UInt64(v.totalFileAllocatedSize ?? v.fileAllocatedSize ?? 0), topLevel: top))
         }
         return out
+    }
+
+    /// First path component of `url` below `rootPath` (both compared after resolving /var → /private/var style links).
+    static func topComponent(of url: URL, under rootPath: String) -> String {
+        let p = url.resolvingSymlinksInPath().path
+        guard p.hasPrefix(rootPath + "/") else { return url.lastPathComponent }
+        return String(p.dropFirst(rootPath.count + 1).split(separator: "/").first ?? Substring(url.lastPathComponent))
     }
 
     static func folderSize(_ url: URL) -> UInt64 {

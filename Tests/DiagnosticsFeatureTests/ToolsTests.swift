@@ -89,7 +89,10 @@ final class ToolsTests: XCTestCase {
         let outside = home.appendingPathComponent("Documents/secret")
         try fm.createDirectory(at: outside, withIntermediateDirectories: true)
         try fm.createSymbolicLink(at: home.appendingPathComponent("Library/Caches/escape"), withDestinationURL: outside)
-        defer { try? fm.removeItem(at: home) }
+        // The fake home lives in the real temp folder: point the temp root elsewhere for this test.
+        let savedTemp = AutoClean.temporaryRoot
+        AutoClean.temporaryRoot = { home.appendingPathComponent("tmp") }
+        defer { try? fm.removeItem(at: home); AutoClean.temporaryRoot = savedTemp }
 
         XCTAssertTrue(AutoClean.isAllowed(caches.appendingPathComponent("file.db"), home: home))
         XCTAssertTrue(AutoClean.isAllowed(home.appendingPathComponent("Library/Logs/app.log"), home: home))

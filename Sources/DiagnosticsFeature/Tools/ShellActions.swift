@@ -51,6 +51,48 @@ public enum ShellActions {
         ]
     }
 
+    public static let journalKind = "diagnostics-tools.shell"
+    public static func journalKey(_ id: String) -> String { "diagnostics-tools.shell.\(id)" }
+
+    /// Preference touched by a changing action with a clean inverse (domain, key).
+    static func preference(of a: ShellAction) -> (domain: String, key: String)? {
+        guard a.executable == "/usr/bin/defaults", a.arguments.count >= 3, a.arguments[0] == "write" else { return nil }
+        return (a.arguments[1], a.arguments[2])
+    }
+
+    /// Runs a catalogue action. Changing `defaults` actions are journalled first (original kept for Undo).
+    static func execute(_ a: ShellAction, backend: PreferencesBackend = CFPreferencesBackend.shared) async -> CommandResult {
+        if a.changesSystem, let pref = preference(of: a) {
+            let original: JSONValue = backend.read(pref.domain, pref.key)?.json ?? .null
+            await MainActor.run {
+                _ = ChangeJournal.shared.record(ChangeRecord(key: journalKey(a.id), module: DiagnosticsModule.id, kind: journalKind,
+                                                             title: a.title, detail: a.commandLine,
+                                                             original: .object(["domain": .string(pref.domain), "key": .string(pref.key), "value": original]),
+                                                             applied: .bool(true)))
+            }
+        }
+        let r: CommandResult
+        if a.needsAdmin {
+            r = await CommandRunner.runAdmin(script: CommandRunner.shellCommand(a.executable, a.arguments), timeout: 120)
+        } else {
+            r = await CommandRunner.run(a.executable, a.arguments, timeout: 120)
+        }
+        if a.changesSystem, preference(of: a) != nil {
+            if !r.ok { await MainActor.run { ChangeJournal.shared.forget(key: journalKey(a.id)) } }
+            else if let agent = a.id == "hidden-files" ? "Finder" : nil { _ = await CommandRunner.run("/usr/bin/killall", [agent], timeout: 10) }
+        }
+        return r
+    }
+
+    /// Reverter for `diagnostics-tools.shell`: puts the preference back exactly (deletes it when it did not exist).
+    static func revert(_ rec: ChangeRecord, backend: PreferencesBackend = CFPreferencesBackend.shared) async -> Bool {
+        guard let o = rec.original.objectValue, let domain = o["domain"]?.stringValue, let key = o["key"]?.stringValue else { return false }
+        let ok: Bool
+        if let v = PrefValue.from(json: o["value"]) { ok = backend.write(domain, key, v) } else { ok = backend.delete(domain, key) }
+        if ok && domain == "com.apple.finder" { _ = await CommandRunner.run("/usr/bin/killall", ["Finder"], timeout: 10) }
+        return ok
+    }
+
     /// Catalogue sanity (tests): absolute paths, no shell metacharacters in any argument.
     static func isSafe(_ a: ShellAction) -> Bool {
         a.executable.hasPrefix("/") && !a.executable.contains(" ")

@@ -52,14 +52,14 @@ struct CleanSheet: View {
                 HStack {
                     Text(L.s("diag.clean.selected", "Selected: {0}", Format.bytes(total))).font(.callout.monospacedDigit())
                     Spacer()
-                    Button(L.s("core.close", "Close"), action: close).keyboardShortcut(.cancelAction)
+                    Button(L.s("diag.close", "Close"), action: close).keyboardShortcut(.cancelAction)
                     Button(running ? L.s("diag.clean.cleaning", "Cleaning…") : L.s("diag.clean.go", "Clean")) { Task { await clean() } }
                         .keyboardShortcut(.defaultAction).disabled(running || selected.isEmpty)
                 }
             } else {
                 HStack { ProgressView().controlSize(.small); Text(L.s("diag.clean.analysing", "Measuring folders…")).foregroundStyle(.secondary) }
                     .frame(maxWidth: .infinity, minHeight: 240)
-                HStack { Spacer(); Button(L.s("core.close", "Close"), action: close).keyboardShortcut(.cancelAction) }
+                HStack { Spacer(); Button(L.s("diag.close", "Close"), action: close).keyboardShortcut(.cancelAction) }
             }
         }
         .padding(20)
@@ -164,12 +164,17 @@ struct OptimizeSheet: View {
                     }
                 }
             }
+            DisclosureGroup(L.s("diag.opt.na", "Not applicable on macOS")) {
+                Text(L.s("diag.opt.naX", "WAP Push, Xbox services and SysMain are Windows services with no macOS counterpart, so there is nothing to turn off. macOS manages its memory cache on its own."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.callout)
             if let message { Text(message).font(.callout) }
             HStack {
                 Button(L.s("diag.opt.revertAll", "Undo all")) { Task { await revertAll() } }
                     .disabled(busy || !tweaks.contains { journal.record(forKey: OptimizeTweaks.journalKey($0.id)) != nil })
                 Spacer()
-                Button(L.s("core.close", "Close"), action: close).keyboardShortcut(.cancelAction)
+                Button(L.s("diag.close", "Close"), action: close).keyboardShortcut(.cancelAction)
                 Button(L.s("diag.opt.apply", "Apply selected")) { Task { await apply() } }.keyboardShortcut(.defaultAction).disabled(busy || selected.isEmpty)
             }
         }
@@ -213,7 +218,12 @@ struct OptimizeSheet: View {
                           details: chosen.flatMap { t in t.changes.isEmpty ? [t.title] : t.changes }, confirmTitle: L.s("diag.opt.apply", "Apply selected")) else { return }
         busy = true
         let out = await Optimizer.apply(chosen)
-        for id in Set(chosen.compactMap { $0.restartAgent }) { _ = await CommandRunner.run("/usr/bin/killall", [id], timeout: 10) }
+        let agents = Set(chosen.filter { out.applied.contains($0.id) }.compactMap { $0.restartAgent }).sorted()
+        if !agents.isEmpty, Confirm.ask(title: L.s("diag.opt.restartAgents", "Restart {0} now?", agents.joined(separator: ", ")),
+                                        message: L.s("diag.opt.restartAgentsX", "Some changes show only after these parts of macOS restart. Open Finder windows close; nothing is lost."),
+                                        confirmTitle: L.s("diag.opt.restart", "Restart")) {
+            for id in agents { _ = await CommandRunner.run("/usr/bin/killall", [id], timeout: 10) }
+        }
         message = out.cancelled ? L.s("diag.opt.cancelled", "Changes that need your password were not applied: the prompt was cancelled.")
                                 : L.s("diag.opt.appliedNote", "{0} applied, {1} failed", out.applied.count, out.failed.count)
         selected = []
