@@ -34,35 +34,6 @@ public struct ToolsPage: View {
     }
 }
 
-/// Entry view of the "log" page.
-public struct LogPage: View {
-    public init() {}
-    public var body: some View {
-        ScaffoldPlaceholder(title: L.s("core.page.log", "Log"), schema: "docs/schemas/diagnostics-tools.md")
-    }
-}
 
-/// Entry view of the "crashes" page.
-public struct CrashesPage: View {
-    public init() {}
-    public var body: some View {
-        ScaffoldPlaceholder(title: L.s("core.page.crashes", "Crashes"), schema: "docs/schemas/diagnostics-tools.md")
-    }
-}
 
-/// Entry view of the "extensions" page.
-public struct ExtensionsPage: View {
-    public init() {}
-    public var body: some View {
-        ScaffoldPlaceholder(title: L.s("core.page.extensions", "Extensions"), schema: "docs/schemas/diagnostics-tools.md")
-    }
-}
 
-/// Auxiliary window "crash-detail".
-public struct CrashDetailWindow: View {
-    let value: String?
-    public init(value: String? = nil) { self.value = value }
-    public var body: some View {
-        ScaffoldPlaceholder(title: L.s("diag.window.crash-detail", "Crash details"), schema: "docs/schemas/diagnostics-tools.md")
-    }
-}
