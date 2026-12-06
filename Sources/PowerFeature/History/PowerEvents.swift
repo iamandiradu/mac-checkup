@@ -166,12 +166,12 @@ enum PowerEventText {
 
     static func sleepReason(_ raw: String) -> String {
         let r = raw.lowercased()
-        if r.contains("clamshell") { return L.s("power.sleep.lid", "lid closed") }
-        if r.contains("idle") { return L.s("power.sleep.idle", "not used for a while") }
-        if r.contains("maintenance") || r.contains("sleep service") { return L.s("power.sleep.backToSleep", "back to sleep after maintenance") }
-        if r.contains("software") || r.contains("user") || r.contains("apple menu") { return L.s("power.sleep.menu", "chosen from the menu") }
+        if r.contains("clamshell") { return L.s("power.sleepReason.lid", "lid closed") }
+        if r.contains("idle") { return L.s("power.sleepReason.idle", "not used for a while") }
+        if r.contains("maintenance") || r.contains("sleep service") { return L.s("power.sleepReason.backToSleep", "back to sleep after maintenance") }
+        if r.contains("software") || r.contains("user") || r.contains("apple menu") { return L.s("power.sleepReason.menu", "chosen from the menu") }
         if r.contains("power button") { return L.s("power.wake.button", "power button") }
-        if r.contains("low power") || r.contains("battery") { return L.s("power.sleep.battery", "battery almost empty") }
+        if r.contains("low power") || r.contains("battery") { return L.s("power.sleepReason.battery", "battery almost empty") }
         return raw
     }
 }
