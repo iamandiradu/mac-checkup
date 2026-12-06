@@ -180,7 +180,13 @@ final class DashboardStore: ObservableObject {
     }
 
     private func refreshGPU() {
-        DispatchQueue.main.async { self.gpuFacts = SlowFacts.gpuFacts() }
+        workQueue.async {
+            let device = SlowFacts.gpuDeviceFacts()
+            DispatchQueue.main.async {
+                let facts = MainActor.assumeIsolated { SlowFacts.addDisplayFacts(to: device) }
+                if facts != self.gpuFacts { self.gpuFacts = facts }
+            }
+        }
     }
 
     private func refreshSystemFacts() {

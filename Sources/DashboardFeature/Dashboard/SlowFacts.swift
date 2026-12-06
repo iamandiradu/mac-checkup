@@ -96,8 +96,8 @@ enum SlowFacts {
 
     // MARK: GPU / display
 
-    @MainActor
-    static func gpuFacts() -> GPUFacts {
+    /// Metal device and GPU core count (Metal and IORegistry: safe and better off the main thread).
+    static func gpuDeviceFacts() -> GPUFacts {
         var f = GPUFacts()
         if let device = MTLCreateSystemDefaultDevice() {
             f.deviceName = device.name
@@ -107,6 +107,18 @@ enum SlowFacts {
            let cores = (accel["gpu-core-count"] as? NSNumber)?.intValue, cores > 0 {
             f.coreCount = cores
         }
+        f.osBuild = Sysctl.string("kern.osversion")
+        return f
+    }
+
+    @MainActor
+    static func gpuFacts() -> GPUFacts { addDisplayFacts(to: gpuDeviceFacts()) }
+
+    /// Built-in (or main) display resolution and refresh rate. NSScreen: main thread only.
+    @MainActor
+    static func addDisplayFacts(to facts: GPUFacts) -> GPUFacts {
+        var f = facts
+        f.resolution = nil; f.displayName = nil; f.refreshHz = nil
         let screens = NSScreen.screens
         let builtIn = screens.first { screen in
             (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map { CGDisplayIsBuiltin($0.uint32Value) != 0 } ?? false
@@ -118,7 +130,6 @@ enum SlowFacts {
             let hz = screen.maximumFramesPerSecond
             if hz > 0 { f.refreshHz = hz; f.resolution = (f.resolution ?? "") + " · \(hz) Hz" }
         }
-        f.osBuild = Sysctl.string("kern.osversion")
         return f
     }
 
