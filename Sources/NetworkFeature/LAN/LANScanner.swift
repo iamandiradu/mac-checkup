@@ -1,4 +1,5 @@
 import SwiftUI
+import SystemConfiguration
 import CheckupCore
 
 struct LANDevice: Identifiable, Equatable {
@@ -165,7 +166,7 @@ final class LANScanStore: ObservableObject {
             guard let self else { return }
             let started = Date()
             let ownMAC = await InterfaceCollector.collectAsync(includeMedia: false).first { $0.id == iface }?.mac
-            self.upsert(LANDevice(ip: ip, name: Host.current().localizedName, mac: ownMAC, vendor: OUI.shared.vendor(ownMAC), pingMs: 0, answeredPing: true, isSelf: true))
+            self.upsert(LANDevice(ip: ip, name: (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? ProcessInfo.processInfo.hostName, mac: ownMAC, vendor: OUI.shared.vendor(ownMAC), pingMs: 0, answeredPing: true, isSelf: true))
             async let bonjourTask = BonjourCollector().run(seconds: 8)
 
             // ICMP sweep, 50 concurrent, 40 s cap
