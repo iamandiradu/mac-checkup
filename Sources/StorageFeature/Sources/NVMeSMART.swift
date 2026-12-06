@@ -50,7 +50,7 @@ public enum NVMeLogParser {
         public var model: String
         public var firmware: String
         public var version: String?
-        /// OACS bit 3 (0-based 4th): Device Self-test supported.
+        /// OACS bit 4 (mask 0x10): Device Self-test supported.
         public var supportsSelfTest: Bool
     }
 

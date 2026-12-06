@@ -112,7 +112,10 @@ public enum DiskCollector {
             if let f = v.freeBytes { v.usedBytes = v.sizeBytes > f ? v.sizeBytes - f : 0 }
         }
         if let imp = rv.volumeAvailableCapacityForImportantUsage, imp > 0 { v.importantFreeBytes = UInt64(imp) }
-        if v.fileSystem == nil { v.fileSystem = rv.volumeLocalizedFormatDescription }
+        // MBR partition types are ambiguous (type 0x07 is listed as Windows_NTFS for exFAT sticks too): for mounted
+        // non-APFS volumes the file system macOS actually mounted wins.
+        if v.containerID == nil, let desc = rv.volumeLocalizedFormatDescription, !desc.isEmpty { v.fileSystem = desc }
+        else if v.fileSystem == nil { v.fileSystem = rv.volumeLocalizedFormatDescription }
         if rv.volumeIsReadOnly == true { v.writable = false }
     }
 
