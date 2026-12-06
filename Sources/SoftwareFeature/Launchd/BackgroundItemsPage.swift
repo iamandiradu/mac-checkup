@@ -126,7 +126,7 @@ struct ServiceCard: View {
     let item: LaunchItem
     @ObservedObject var store: BackgroundStore
 
-    static func status(_ item: LaunchItem) -> (String, Severity) {
+    nonisolated static func status(_ item: LaunchItem) -> (String, Severity) {
         if item.disabled { return (L.s("soft.bg.st.disabled", "Disabled"), .notTested) }
         if let pid = item.pid { return (L.s("soft.bg.st.running", "Running · PID {0}", pid), .ok) }
         if let s = item.lastExitStatus, s != 0 {
@@ -136,7 +136,7 @@ struct ServiceCard: View {
         return (L.s("soft.bg.st.stopped", "Not running"), .notTested)
     }
 
-    static func startMode(_ item: LaunchItem) -> String {
+    nonisolated static func startMode(_ item: LaunchItem) -> String {
         if item.disabled { return L.s("soft.bg.start.disabled", "Disabled") }
         if item.keepAlive { return L.s("soft.bg.start.keepAlive", "At start · kept alive") }
         if item.runAtLoad { return item.domain.isDaemon ? L.s("soft.bg.start.boot", "At boot") : L.s("soft.bg.start.login", "At login") }
