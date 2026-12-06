@@ -15,6 +15,8 @@ final class SensorLogger {
     private var openDay: String?
     private var lock = NSLock()
     private var running = false
+    /// Temperature unit for the CSV, refreshed on the main thread whenever settings change.
+    private var unit: TemperatureUnit = .celsius
     private var cancellables: Set<AnyCancellable> = []
 
     var isRunning: Bool { lock.lock(); defer { lock.unlock() }; return running }
@@ -31,6 +33,7 @@ final class SensorLogger {
 
     /// Starts or stops according to the current settings and running tests.
     func reevaluate() {
+        lock.lock(); unit = SettingsStore.shared.settings.temperatureUnit; lock.unlock()
         let want = SensorLogger.shouldRun(settingOn: SettingsStore.shared.settings.sensorLogging,
                                           testsRunning: !AppRouter.shared.runningTests.isEmpty,
                                           autoDuringTests: ShellPrefs.logDuringTests.value)
@@ -59,6 +62,7 @@ final class SensorLogger {
         running = false
         lock.unlock()
         task?.cancel(); task = nil
+        // Rows already queued see `running == false` and are dropped, so the file stays closed.
         queue.sync {
             try? handle?.synchronize()
             try? handle?.close()
@@ -71,8 +75,9 @@ final class SensorLogger {
     func flush() { queue.sync { try? handle?.synchronize() } }
 
     private func append(_ s: SensorSnapshot) {
-        let unit = SettingsStore.shared.settings.temperatureUnit
+        lock.lock(); let unit = self.unit; lock.unlock()
         queue.async { [self] in
+            guard isRunning else { return }
             let day = SensorLogger.dayStamp(s.time)
             if day != openDay || handle == nil {
                 try? handle?.close()
@@ -101,13 +106,23 @@ final class SensorLogger {
         settingOn || (testsRunning && autoDuringTests)
     }
 
-    static func dayStamp(_ date: Date) -> String {
+    // Formatters are created once (rows are written every second); used only from the logger queue and tests.
+    private static let dayFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = Calendar(identifier: .gregorian)
         f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
-    }
+        return f
+    }()
+    nonisolated(unsafe) private static let timeFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        f.timeZone = .current
+        return f
+    }()
+    private static let posix = Locale(identifier: "en_US_POSIX")
+
+    static func dayStamp(_ date: Date) -> String { dayFormatter.string(from: date) }
 
     static func fileURL(for date: Date) -> URL {
         AppPaths.logs.appendingPathComponent("sensors-\(dayStamp(date)).csv")
@@ -130,16 +145,13 @@ final class SensorLogger {
     static func row(for s: SensorSnapshot, unit: TemperatureUnit) -> [String] {
         func n(_ v: Double?, _ d: Int = 1) -> String {
             guard let v, v.isFinite else { return "" }
-            return String(format: "%.\(d)f", locale: Locale(identifier: "en_US_POSIX"), v)
+            return String(format: "%.\(d)f", locale: posix, v)
         }
         func temp(_ c: Double?) -> String {
             guard let c else { return "" }
             return n(unit == .celsius ? c : c * 9 / 5 + 32)
         }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-        iso.timeZone = .current
-        var r = [iso.string(from: s.time), n(s.cpuLoad), n(s.eClusterLoad), n(s.pClusterLoad),
+        var r = [timeFormatter.string(from: s.time), n(s.cpuLoad), n(s.eClusterLoad), n(s.pClusterLoad),
                  temp(s.cpuTemp), temp(s.gpuTemp), temp(s.ssdTemp),
                  n(s.cluster(.efficiency)?.mhz, 0), n(s.cluster(.performance)?.mhz, 0), n(s.gpuMHz, 0),
                  n(s.cpuPower, 2), n(s.gpuPower, 2), n(s.systemPower, 2),

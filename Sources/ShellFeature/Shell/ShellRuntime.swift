@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import Combine
+import UserNotifications
 import CheckupCore
 
 /// Long-lived shell services started from `ShellModule.onLaunch`.
@@ -36,11 +37,13 @@ final class ShellRuntime {
             guard let self else { return }
             let new = items.filter { !self.seenNotificationIDs.contains($0.id) }
             self.seenNotificationIDs.formUnion(new.map(\.id))
-            if new.contains(where: { $0.kind == .testFinished }) { ShellSounds.play(.testFinished) }
-            // Per-kind switches: keep switched-off kinds out of the in-app list.
-            for n in new where !ShellPrefs.alertSpec(n.kind).value && ShellPrefs.switchableAlertKinds.contains(n.kind) {
-                NotificationHub.shared.dismiss(n.id)
-            }
+            // Per-kind switches: keep switched-off kinds out of the in-app list and withdraw the macOS banner
+            // that the hub already handed to Notification Center (its identifier is the notification id).
+            let muted = new.filter { AlertKindSwitch.isMuted($0.kind, isOn: { ShellPrefs.alertSpec($0).value }) }
+            for n in muted { NotificationHub.shared.dismiss(n.id) }
+            AlertKindSwitch.withdrawSystemNotifications(muted.map(\.id.uuidString))
+            let shown = new.filter { n in !muted.contains { $0.id == n.id } }
+            if shown.contains(where: { $0.kind == .testFinished }) { ShellSounds.play(.testFinished) }
         }.store(in: &cancellables)
 
         // F5 refreshes the visible page (Cmd-R is provided by the app menu).
@@ -175,5 +178,28 @@ final class BackgroundCost {
         getrusage(RUSAGE_SELF, &usage)
         func s(_ t: timeval) -> Double { Double(t.tv_sec) + Double(t.tv_usec) / 1_000_000 }
         return s(usage.ru_utime) + s(usage.ru_stime)
+    }
+}
+
+/// Per-kind alert switches (Settings > Alerts > Which alerts). The core hub delivers every alert that passes
+/// the master switch; this module removes switched-off kinds from the bell list and withdraws their macOS
+/// notification right after delivery.
+enum AlertKindSwitch {
+    /// Pure: true when the kind is switchable and switched off.
+    static func isMuted(_ kind: AlertKind, isOn: (AlertKind) -> Bool) -> Bool {
+        ShellPrefs.switchableAlertKinds.contains(kind) && !isOn(kind)
+    }
+
+    /// Removes pending and delivered macOS notifications. The hub adds them asynchronously, so the removal
+    /// is repeated once shortly after. Only from the bundled app (UNUserNotificationCenter needs a bundle).
+    static func withdrawSystemNotifications(_ ids: [String]) {
+        guard !ids.isEmpty, AppVersion.isBundled else { return }
+        let remove = {
+            let center = UNUserNotificationCenter.current()
+            center.removePendingNotificationRequests(withIdentifiers: ids)
+            center.removeDeliveredNotifications(withIdentifiers: ids)
+        }
+        remove()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: remove)
     }
 }

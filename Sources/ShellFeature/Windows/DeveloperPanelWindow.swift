@@ -75,6 +75,7 @@ public struct DeveloperPanelWindow: View {
                 Text(L.s("shell.dev.registry", "Modules")).tag("registry")
                 Text(L.s("shell.dev.languages", "Languages")).tag("languages")
                 Text(L.s("shell.dev.tools", "Tools")).tag("tools")
+                Text(L.s("shell.dev.design", "Design")).tag("design")
             }
             .pickerStyle(.segmented).labelsHidden().padding(12)
             Divider()
@@ -86,6 +87,7 @@ public struct DeveloperPanelWindow: View {
                     case "registry": DevRegistryTab()
                     case "languages": DevLanguagesTab()
                     case "tools": DevToolsTab()
+                    case "design": DevDesignTab()
                     default: DevStatusTab()
                     }
                 }
@@ -325,5 +327,92 @@ struct DevToolsTab: View {
                 }
             }
         }
+    }
+}
+
+/// Design gallery (SMD Win's "Design" tab): every shared visual building block in each state, in the current
+/// theme, so changes to colours, gauges and state views can be checked at a glance.
+struct DevDesignTab: View {
+    @Environment(\.colorScheme) private var scheme
+    private let severities: [Severity] = [.notTested, .ok, .info, .warning, .critical]
+    private static let wave: [Double?] = (0..<90).map { (i: Int) -> Double? in
+        if i % 37 == 20 { return nil }
+        let x: Double = Double(i) / 9
+        return 50 + 30 * sin(x)
+    }
+
+    var body: some View {
+        let p = Palette.current(scheme)
+        VStack(alignment: .leading, spacing: 14) {
+            SectionCard(L.s("shell.dev.designColours", "Colours")) {
+                HStack(spacing: 10) {
+                    ForEach(Array(DevDesignTab.swatches(p).enumerated()), id: \.offset) { _, sw in
+                        VStack(spacing: 4) {
+                            RoundedRectangle(cornerRadius: 6).fill(sw.1).frame(width: 54, height: 34)
+                                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(p.cardBorder))
+                            Text(sw.0).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            SectionCard(L.s("shell.dev.designStatus", "Status marks")) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) { ForEach(severities, id: \.self) { StatusPill(DevDesignTab.name($0), severity: $0) } }
+                    HStack(spacing: 14) { ForEach(severities, id: \.self) { StatusDot($0, size: 10) } }
+                }
+            }
+            SectionCard(L.s("shell.dev.designGauges", "Gauges and bars")) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach([0.0, 0.35, 0.7, 0.92, 1.0], id: \.self) { f in
+                        DialGauge(fraction: f, label: "\(Int(f * 100))%", severity: f >= 0.9 ? (f >= 1 ? .critical : .warning) : nil)
+                            .frame(width: 70, height: 70)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    BlockBar(fraction: 0.3)
+                    BlockBar(fraction: 0.75, color: p.warning)
+                    BlockBar(fraction: 1, blocks: 20, color: p.critical)
+                }
+                .frame(width: 300)
+            }
+            SectionCard(L.s("shell.dev.designCharts", "Charts")) {
+                HStack(spacing: 14) {
+                    Sparkline(values: DevDesignTab.wave, fill: true).frame(width: 220, height: 40)
+                    Sparkline(values: DevDesignTab.wave, color: p.warning, fill: false, gridlines: true).frame(width: 220, height: 40)
+                }
+            }
+            SectionCard(L.s("shell.dev.designStates", "Page states")) {
+                HStack(alignment: .top, spacing: 10) {
+                    StateView(.loading(L.s("shell.common.readingSensors", "Reading sensors…"))).frame(maxWidth: .infinity)
+                    StateView(.empty("No kernel panics in the last 30 days.")).frame(maxWidth: .infinity)
+                    StateView(.failed("The command did not answer in time.")).frame(maxWidth: .infinity)
+                    StateView(.noPermission(hint: "Full Disk Access is needed to read this log.", action: .url(SettingsPane.fullDiskAccess))).frame(maxWidth: .infinity)
+                }
+                ProblemList([
+                    Problem(id: "a", severity: .critical, title: "Example critical finding", explanation: "What it means and what to do."),
+                    Problem(id: "b", severity: .warning, title: "Example warning", explanation: "A plain-language explanation."),
+                ], allGoodText: "Everything looks good.")
+                ProblemList([], allGoodText: "Everything looks good.")
+            }
+            SectionCard(L.s("shell.dev.designSymbols", "Menu bar and widget symbols")) {
+                HStack(spacing: 14) {
+                    ForEach(MenuBarMetric.allCases, id: \.self) { m in
+                        VStack(spacing: 4) {
+                            Image(systemName: m.symbol).font(.title3)
+                            Text(m.shortTitle).font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static func swatches(_ p: Palette) -> [(String, Color)] {
+        [("ok", p.ok), ("info", p.info), ("warning", p.warning), ("critical", p.critical), ("muted", p.muted),
+         ("card", p.cardBackground), ("chart", p.chartBlue), ("chart 2", p.chartLightBlue), ("gray", p.chartGray)]
+    }
+
+    static func name(_ s: Severity) -> String {
+        switch s { case .notTested: "notTested"; case .ok: "ok"; case .info: "info"; case .warning: "warning"; case .critical: "critical" }
     }
 }

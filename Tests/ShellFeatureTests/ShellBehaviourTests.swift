@@ -259,4 +259,19 @@ final class ShellMiscTests: XCTestCase {
         XCTAssertNotNil(d.onLaunch)
         XCTAssertNotNil(d.onTerminate)
     }
+
+    func testAlertKindSwitchMutesOnlySwitchableKindsThatAreOff() {
+        let off: Set<AlertKind> = [.lowDiskSpace, .general]
+        let isOn: (AlertKind) -> Bool = { !off.contains($0) }
+        XCTAssertTrue(AlertKindSwitch.isMuted(.lowDiskSpace, isOn: isOn))
+        XCTAssertFalse(AlertKindSwitch.isMuted(.cpuTemperature, isOn: isOn))
+        // .general is not user-switchable: it is never muted even if a stale value says off.
+        XCTAssertFalse(AlertKindSwitch.isMuted(.general, isOn: isOn))
+    }
+
+    func testSensorLoggerRowUsesStableFormatting() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        XCTAssertEqual(SensorLogger.dayStamp(date), SensorLogger.dayStamp(date.addingTimeInterval(1)))
+        XCTAssertEqual(SensorLogger.fileURL(for: date).lastPathComponent, "sensors-\(SensorLogger.dayStamp(date)).csv")
+    }
 }

@@ -29,6 +29,8 @@ struct DataReportsSection: View {
     @ObservedObject private var store = SettingsStore.shared
     @ObservedObject private var data = DataFolderModel.shared
     @State private var folderState: ReportFolderState?
+    @State private var folderIsNetwork = false
+    @State private var testing = false
     @State private var showSizes = false
 
     var body: some View {
@@ -67,7 +69,7 @@ struct DataReportsSection: View {
             }
         }
         .onAppear {
-            if let p = s.reportFolder { folderState = ReportFolder.validate(p) }
+            if let p = s.reportFolder { validate(p) }
             data.load()
         }
     }
@@ -80,32 +82,41 @@ struct DataReportsSection: View {
             ? L.s("shell.reports.default", "Default: the Reports folder inside the Mac Checkup data folder.")
             : (folderState?.text ?? "")
         return SettingRow("reportFolder", symbol: "folder.badge.gearshape", subtitle: subtitle,
-                          changed: custom != nil, onReset: { store.update { $0.reportFolder = nil }; folderState = nil }) {
+                          changed: custom != nil, onReset: { store.update { $0.reportFolder = nil }; folderState = nil; folderIsNetwork = false }) {
             HStack(spacing: 6) {
                 Button(L.s("shell.reports.choose", "Choose…")) {
                     if let path = ReportFolder.choose() {
                         store.update { $0.reportFolder = path }
-                        folderState = ReportFolder.validate(path)
+                        validate(path)
                     }
                 }
                 if let custom {
-                    Button(L.s("shell.reports.test", "Test")) {
-                        folderState = ReportFolder.validate(custom)
-                    }
+                    Button(L.s("shell.reports.test", "Test")) { validate(custom) }
+                    .disabled(testing)
                     .help(L.s("shell.reports.testHelp", "Writes and deletes a small test file"))
                 }
                 Button(L.s("shell.common.openFolder", "Open folder")) { NSWorkspace.shared.open(AppPaths.reportsEffective) }
             }
         } below: {
             HStack(spacing: 6) {
-                if let st = folderState { StatusDot(st.severity) }
+                if testing { ProgressView().controlSize(.mini) } else if let st = folderState { StatusDot(st.severity) }
                 Text(AppPaths.reportsEffective.path).font(.caption.monospaced()).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                if let custom, ReportFolder.isNetworkPath(custom) {
+                if custom != nil, folderIsNetwork {
                     Text(L.s("shell.reports.network", "network drive")).font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .padding(.leading, 38)
+        }
+    }
+
+    /// Probing a folder on a network share can take seconds when the server is slow: never on the main thread.
+    private func validate(_ path: String) {
+        testing = true
+        Task.detached(priority: .userInitiated) {
+            let state = ReportFolder.validate(path)
+            let network = state == .ok && ReportFolder.isNetworkPath(path)
+            await MainActor.run { folderState = state; folderIsNetwork = network; testing = false }
         }
     }
 
