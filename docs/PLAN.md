@@ -464,3 +464,42 @@ journaled: they go to the Trash or are previewed as permanent.
 - Third-party kernel extensions and system extensions cannot be unloaded or removed by the app (SIP).
 - The update check is not configured in the scaffold (`AppVersion.updateRepository` is empty).
 - Ad-hoc signing: Gatekeeper warns on other Macs; "Start at login" and system notifications need the bundled app.
+
+## 14. Status
+
+Integrated on 2026-12-06 (version 0.1.0). All ten modules are implemented and registered in
+`Sources/MacCheckup/AllModules.swift`.
+
+- `swift build`: passes with no warnings. `swift test`: 594 tests, 0 failures (11 module and core targets plus
+  `IntegrationTests`).
+- `IntegrationTests` check that every `PageID` is provided by exactly one module (17 pages), that module, window,
+  health-check, toolbar and diagnostic ids are unique, that every feature module contributes health checks,
+  report sections and diagnostic-package files, that the helper dispatcher rejects unknown modules, that ro, de
+  and fr contain every English key, and that switching language changes the page titles.
+- `scripts/build-app.sh` builds `build/Mac Checkup.app` (arm64, ad-hoc signed, 11 resource bundles). The app was
+  opened, ran for about 10 s with no errors in its log or crash reports, and quit cleanly.
+- Integration fix: `core.close` and `core.stop` were used by the network module but missing from the core packs;
+  added in all four languages.
+
+| Module | Tests | Status | Main open points |
+|---|---|---|---|
+| dashboard-health | 70 | done | UI not clicked through; Time Machine local snapshots not checked; time-sync needs network |
+| system-info | 40 | done | Bluetooth via `system_profiler`; model and macOS support tables need manual updates |
+| thermal-stress | 52 | done | Fan SMC writes and long stress runs not verified on hardware; throttle reasons inferred |
+| benchmark-memory | 43 | done | Score references are uncalibrated estimates; full runs not executed here |
+| storage | 91 | done | ATA SMART and Thunderbolt paths not checked on hardware; raw scan needs admin |
+| power | 47 | done | `pmset` / `nvram` writes and battery run-down test not exercised; pre-install capacity history unavailable |
+| network | 51 | done | Per-app traffic sampled; outbound blocking not possible; Wi-Fi names need the bundled, signed app |
+| software | 73 | done | SMAppService items of other apps read-only; per-app App Store updates not possible |
+| diagnostics-tools | 47 | done | Another volume's unified log not readable; panic parsing tested with synthetic reports only |
+| shell-settings | 53 | done | Menu-bar items, floating widget and screenshot not verified at runtime; update check unconfigured |
+| core | 21 | frozen | |
+
+### Hardware acceptance pass (still to do, on a real Mac)
+
+Run each from the bundled app, then Undo where it applies, and check the change journal is empty afterwards:
+fan presets and back to automatic; energy mode from Temp & Stress, Benchmark and Power; a short CPU, GPU and
+combined stress test; the full benchmark; the Basic and Advanced memory tests; a surface scan with and without
+the administrator password; one `pmset` change; Flush DNS and a firewall toggle; one Optimize tweak and one
+Auto-Clean; disabling and re-enabling a LaunchAgent; the language picker through all four languages; the HTML
+and PDF combined report; the diagnostic package with and without redaction.

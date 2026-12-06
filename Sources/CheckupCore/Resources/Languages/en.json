@@ -47,5 +47,7 @@
   "core.report.pass": "PASS",
   "core.report.warning": "WARNING",
   "core.scaffold.schema": "Implementation schema: {0}",
-  "core.scaffold.subtitle": "This page is not implemented yet."
+  "core.scaffold.subtitle": "This page is not implemented yet.",
+  "core.close": "Close",
+  "core.stop": "Stop"
 }

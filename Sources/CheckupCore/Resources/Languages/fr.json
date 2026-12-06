@@ -47,5 +47,7 @@
   "core.report.pass": "OK",
   "core.report.warning": "ATTENTION",
   "core.scaffold.schema": "Schéma de réalisation : {0}",
-  "core.scaffold.subtitle": "Cette page n'est pas encore réalisée."
+  "core.scaffold.subtitle": "Cette page n'est pas encore réalisée.",
+  "core.close": "Fermer",
+  "core.stop": "Arrêter"
 }

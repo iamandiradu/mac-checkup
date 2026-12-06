@@ -47,5 +47,7 @@
   "core.report.pass": "OK",
   "core.report.warning": "ATENȚIE",
   "core.scaffold.schema": "Schema de implementare: {0}",
-  "core.scaffold.subtitle": "Această pagină nu este încă implementată."
+  "core.scaffold.subtitle": "Această pagină nu este încă implementată.",
+  "core.close": "Închide",
+  "core.stop": "Oprește"
 }

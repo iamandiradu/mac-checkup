@@ -58,6 +58,13 @@ for f in features {
     ))
 }
 
+targets.append(.testTarget(
+    name: "IntegrationTests",
+    dependencies: ["CheckupCore"] + features.map { Target.Dependency(stringLiteral: $0) },
+    path: "Tests/IntegrationTests",
+    swiftSettings: swift5
+))
+
 let package = Package(
     name: "MacCheckup",
     defaultLocalization: "en",

@@ -47,5 +47,7 @@
   "core.report.pass": "OK",
   "core.report.warning": "WARNUNG",
   "core.scaffold.schema": "Umsetzungsschema: {0}",
-  "core.scaffold.subtitle": "Diese Seite ist noch nicht umgesetzt."
+  "core.scaffold.subtitle": "Diese Seite ist noch nicht umgesetzt.",
+  "core.close": "Schließen",
+  "core.stop": "Stopp"
 }
