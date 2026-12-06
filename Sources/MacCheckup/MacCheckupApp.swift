@@ -67,6 +67,8 @@ struct AppEnvironment: ViewModifier {
     @ObservedObject var language: LanguageStore
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Bumped when the system accent colour changes, so the fixed accent is resolved again.
+    @State private var systemColors = 0
 
     func body(content: Content) -> some View {
         let s = settings.settings
@@ -77,6 +79,8 @@ struct AppEnvironment: ViewModifier {
             .tint(theme.accent)
             .preferredColorScheme(s.theme == .system ? nil : (s.theme == .dark ? .dark : .light))
             .id(language.current)
+            .background(Color.clear.id(systemColors))
+            .onReceive(NotificationCenter.default.publisher(for: NSColor.systemColorsDidChangeNotification)) { _ in systemColors &+= 1 }
     }
 }
 

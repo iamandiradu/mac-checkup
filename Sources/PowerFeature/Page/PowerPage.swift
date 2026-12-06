@@ -62,6 +62,7 @@ public struct PowerPage: View {
                         .help(L.s("core.app.refresh", "Refresh"))
                 }
             }
+            .padding([.horizontal, .top], 20)
             if laptop {
                 Picker("", selection: $tab) {
                     Text([L.s("power.tab.battery", "Battery"), PowerLayout.batteryBadge(percent: store.battery?.percent,
@@ -69,7 +70,7 @@ public struct PowerPage: View {
                         .tag(PowerTab.battery)
                     Text(L.s("power.tab.powerSleep", "Power & sleep")).tag(PowerTab.powerSleep)
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 460).padding(.horizontal).padding(.bottom, 8)
+                .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 460).padding(.horizontal, 20).padding(.bottom, 8)
             }
             ScrollViewReader { proxy in
                 ScrollView {

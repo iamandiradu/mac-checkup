@@ -62,7 +62,9 @@ public struct Theme: Equatable {
     public static func resolve(settings s: AppSettings, scheme: ColorScheme, screenHeight: CGFloat?, reduceMotion: Bool) -> Theme {
         let palette = Palette.current(scheme)
         let accentHex: String? = s.accent == "system" ? nil : (AccentPreset(rawValue: s.accent)?.hex ?? s.accent)
-        let accent = accentHex.map { Color(hex: $0) } ?? Color(nsColor: .controlAccentColor)
+        // The system accent is passed as a fixed RGB colour: menu pickers and pull-down menus drew their arrow
+        // red when given the dynamic controlAccentColor, while other controls showed it correctly.
+        let accent = accentHex.map { Color(hex: $0) } ?? Theme.systemAccent()
         var chart: Color
         switch s.chartColorMode {
         case .accent:
@@ -92,6 +94,12 @@ public struct Theme: Equatable {
         if mx == r { h = ((g - b) / d).truncatingRemainder(dividingBy: 6) } else if mx == g { h = (b - r) / d + 2 } else { h = (r - g) / d + 4 }
         h *= 60; if h < 0 { h += 360 }
         return h < 70 || h > 335 || (h >= 90 && h <= 160)
+    }
+
+    /// The current system accent colour, resolved to fixed sRGB components.
+    public static func systemAccent() -> Color {
+        guard let c = NSColor.controlAccentColor.usingColorSpace(.sRGB) else { return Color(nsColor: .controlAccentColor) }
+        return Color(.sRGB, red: Double(c.redComponent), green: Double(c.greenComponent), blue: Double(c.blueComponent), opacity: 1)
     }
 
     static func systemAccentLooksLikeStatus() -> Bool {

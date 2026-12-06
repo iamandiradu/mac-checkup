@@ -215,6 +215,8 @@ public struct PageHeader<Trailing: View>: View {
             Spacer()
             trailing
         }
+        // Space between the page title and the content under it, on every page.
+        .padding(.bottom, 10)
     }
 }
 
