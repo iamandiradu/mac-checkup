@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import AppKit
 import CheckupCore
 
 public enum FanPreset: Equatable, Codable, Sendable {
@@ -60,6 +61,7 @@ public final class FanController: ObservableObject {
     @Published var safetyLimit: Double { didSet { SettingsStore.shared.setValue("thermal-stress.fan.safetyLimit", safetyLimit) } }
 
     private var sub: AnyCancellable?
+    private var wakeObserver: NSObjectProtocol?
 
     private init() {
         safetyEnabled = SettingsStore.shared.value("thermal-stress.fan.safety", default: true)
@@ -67,6 +69,12 @@ public final class FanController: ObservableObject {
         manual = ChangeJournal.shared.record(forKey: Self.journalKey) != nil
         sub = SensorHub.shared.$latest.compactMap { $0 }.receive(on: RunLoop.main).sink { [weak self] s in
             MainActor.assumeIsolated { self?.handle(s) }
+        }
+        // Manual mode does not survive sleep reliably: return to automatic after wake.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                if FanController.shared.manual { Task { _ = await FanController.shared.restoreAutomatic() } }
+            }
         }
     }
 
