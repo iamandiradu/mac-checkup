@@ -27,14 +27,6 @@ public enum SoftwareModule {
     }()
 }
 
-/// Entry view of the "applications" page.
-public struct ApplicationsPage: View {
-    public init() {}
-    public var body: some View {
-        ScaffoldPlaceholder(title: L.s("core.page.applications", "Applications"), schema: "docs/schemas/software.md")
-    }
-}
-
 /// Entry view of the "background-items" page.
 public struct BackgroundItemsPage: View {
     public init() {}
