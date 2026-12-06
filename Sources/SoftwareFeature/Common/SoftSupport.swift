@@ -120,6 +120,12 @@ enum CodeSigning {
         return result
     }
 
+    /// Cached kind only (never reads the file): for code that must not block.
+    static func cachedKind(path: String) -> SignatureKind? {
+        cacheLock.lock(); defer { cacheLock.unlock() }
+        return cache[path]?.kind
+    }
+
     private static func readInfo(path: String) -> SigningInfo {
         var code: SecStaticCode?
         guard FileManager.default.fileExists(atPath: path),

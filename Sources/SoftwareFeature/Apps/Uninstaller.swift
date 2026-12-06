@@ -91,14 +91,22 @@ enum Uninstaller {
     /// Pure: the admin script for system-wide leftovers (bootout daemons first, then move into the backup).
     nonisolated static func adminScript(system: [String], backup: String, receipts: [String]) -> String {
         var lines = [CommandRunner.shellCommand("/bin/mkdir", ["-p", backup])]
-        for p in system {
+        for (i, p) in system.enumerated() {
             if p.hasPrefix("/Library/LaunchDaemons/") {
                 lines.append("(" + CommandRunner.shellCommand("/bin/launchctl", ["bootout", "system", p]) + " 2>/dev/null || true)")
             }
-            lines.append(CommandRunner.shellCommand("/bin/mv", [p, backup + "/" + (p as NSString).lastPathComponent]))
+            lines.append(CommandRunner.shellCommand("/bin/mv", ["-n", p, backup + "/" + backupName(for: p, index: i)]))
         }
         for r in receipts { lines.append("(" + CommandRunner.shellCommand("/usr/sbin/pkgutil", ["--forget", r]) + " || true)") }
         return lines.joined(separator: " && ")
+    }
+
+    /// Pure: unique name inside the backup folder. "/Library/LaunchAgents/x.plist" and "/Library/LaunchDaemons/x.plist"
+    /// share a file name, so the parent folder and the position are part of it ("1-LaunchDaemons-x.plist").
+    nonisolated static func backupName(for path: String, index: Int) -> String {
+        let ns = path as NSString
+        let parent = (ns.deletingLastPathComponent as NSString).lastPathComponent
+        return "\(index)-\(parent.replacingOccurrences(of: " ", with: "_"))-\(ns.lastPathComponent)"
     }
 
     static func receipts(for app: InstalledApp) async -> [String] {

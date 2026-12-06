@@ -66,7 +66,11 @@ enum ServiceIncidents {
         for o in NDJSON.objects(ndjson) {
             guard let msg = o["eventMessage"] as? String, let ts = o["timestamp"] as? String,
                   let date = NDJSON.logDate(ts), let kind = classify(msg) else { continue }
-            let label = (o["subsystem"] as? String).flatMap(labelFromServiceName) ?? extractLabel(msg)
+            let subsystem = o["subsystem"] as? String
+            // pid/<n>/… are per-process XPC services (e.g. WebKit helpers named with a UUID), not launchd jobs
+            // anyone can manage; they exit with code 1 routinely on macOS 27, so they are left out.
+            if subsystem?.hasPrefix("pid/") == true { continue }
+            let label = subsystem.flatMap(labelFromServiceName) ?? extractLabel(msg)
             guard let label else { continue }
             let key = "\(label)|\(kind.rawValue)"
             var g = groups[key] ?? ServiceIncident(label: label, kind: kind, count: 0, last: date)

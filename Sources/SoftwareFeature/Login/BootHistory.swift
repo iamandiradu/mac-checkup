@@ -58,19 +58,26 @@ enum BootHistory {
         return t.isEmpty ? nil : t.reduce(0, +) / Double(t.count)
     }
 
-    /// Pure: merges new records into the history (same boot = same second), keeps the newest `limit`.
+    /// Two records closer than this describe the same boot: the kernel's "Darwin Kernel Version" log line and
+    /// `kern.boottime` are a few seconds apart, while two real boots are always minutes apart.
+    static let sameBootTolerance: TimeInterval = 120
+
+    /// Pure: merges new records into the history (same boot = boot times within `sameBootTolerance`),
+    /// keeps the newest `limit`.
     static func merge(_ existing: [BootRecord], _ new: [BootRecord]) -> [BootRecord] {
         var byID: [Double: BootRecord] = [:]
         for r in existing { byID[r.id] = r }
         for r in new {
-            if let old = byID[r.id] {
+            let match = byID.values.first { abs($0.bootTime.timeIntervalSince(r.bootTime)) < sameBootTolerance }
+            if let old = match {
+                byID[old.id] = nil
                 // Prefer a measured record; fill gaps from the other one.
                 var m = old.source == "measured" ? old : r
                 let other = old.source == "measured" ? r : old
                 m.loginWindowSeconds = m.loginWindowSeconds ?? other.loginWindowSeconds
                 m.desktopSeconds = m.desktopSeconds ?? other.desktopSeconds
                 m.loginItems = m.loginItems ?? other.loginItems
-                byID[r.id] = m
+                byID[m.id] = m
             } else {
                 byID[r.id] = r
             }

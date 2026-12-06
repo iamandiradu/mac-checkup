@@ -184,7 +184,6 @@ final class ProcessStore: ObservableObject {
     private var memHistory: [Int32: RingBuffer<Double>] = [:]
     private let known = KnownProcesses()
     private var seedingKnown = false
-    private var signatureCache: [String: SignatureKind] = [:]
     private var users = 0
 
     init() {
@@ -236,18 +235,26 @@ final class ProcessStore: ObservableObject {
             let samples = sampler.sample()
             let missing = samples.contains { $0.cpuPercent == nil && $0.footprintBytes == nil }
             let ps = missing ? PsParser.pcpuRss(CommandRunner.runSync("/bin/ps", ["-axo", "pid=,pcpu=,rss="], timeout: 5).stdout) : [:]
-            DispatchQueue.main.async { self?.apply(samples, ps: ps) }
+            // Signatures are read here, off the main thread, with a per-tick budget; CodeSigning caches them.
+            var budget = 25
+            var signatures: [String: SignatureKind] = [:]
+            for s in samples where !s.path.isEmpty && signatures[s.path] == nil {
+                if let k = CodeSigning.cachedKind(path: s.path) { signatures[s.path] = k; continue }
+                guard budget > 0 else { continue }
+                budget -= 1
+                signatures[s.path] = CodeSigning.info(path: s.path).kind
+            }
+            DispatchQueue.main.async { self?.apply(samples, ps: ps, signatures: signatures) }
         }
     }
 
-    private func apply(_ samples: [ProcessSample], ps: [Int32: (pcpu: Double, rss: UInt64)]) {
+    private func apply(_ samples: [ProcessSample], ps: [Int32: (pcpu: Double, rss: UInt64)], signatures: [String: SignatureKind]) {
         sampling = false
         let now = ProcessInfo.processInfo.systemUptime
         var rows: [ProcRow] = []
         rows.reserveCapacity(samples.count)
         var next = previous
         next.removeAll(keepingCapacity: true)
-        var budget = 25
         var newOnes = newPaths
         for s in samples {
             var r = ProcRow(pid: s.pid, ppid: s.parentPID, uid: s.uid, name: s.name, path: s.path,
@@ -264,13 +271,7 @@ final class ProcessStore: ObservableObject {
                 }
                 next[s.pid] = (rd, wr, s.energyNJ, now, s.startTime)
             }
-            if let sig = signatureCache[s.path] { r.signature = sig }
-            else if budget > 0, !s.path.isEmpty {
-                budget -= 1
-                let sig = CodeSigning.info(path: s.path).kind
-                signatureCache[s.path] = sig
-                r.signature = sig
-            }
+            r.signature = signatures[s.path]
             if known.observe(s.path, seeding: seedingKnown) { newOnes.insert(s.path) }
             r.isNew = newOnes.contains(s.path)
             rows.append(r)

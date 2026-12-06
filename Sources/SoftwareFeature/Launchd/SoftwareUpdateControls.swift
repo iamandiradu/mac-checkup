@@ -193,6 +193,11 @@ enum UpdateControl {
                                       prompt: L.s("soft.upd.prompt", "Mac Checkup wants to change the automatic update settings."))
         if r.cancelledByUser { if !hadRecord { journal.forget(key: journalKey) }; return .cancelled }
         guard r.ok else { if !hadRecord { journal.forget(key: journalKey) }; return .failed(ServiceController.errorText(r)) }
+        // Read back: automatic checking must now report "off".
+        let check = await runner.run("/usr/sbin/softwareupdate", ["--schedule"], timeout: 20)
+        if parseSchedule(check.stdout + check.stderr) == true {
+            return .failed(L.s("soft.bg.verifyFailed", "The change did not take effect."))
+        }
         ActivityLog.shared.add(tool: L.s("soft.upd.tool", "macOS updates"), note: L.s("soft.upd.change.off", "Turned off automatic macOS updates"))
         return .done
     }
@@ -266,6 +271,12 @@ enum SpotlightSwitch {
                                       prompt: L.s("soft.qs.prompt", "Mac Checkup wants to change a system setting."))
         if r.cancelledByUser { if !hadRecord { journal.forget(key: journalKey) }; return .cancelled }
         guard r.ok else { if !hadRecord { journal.forget(key: journalKey) }; return .failed(ServiceController.errorText(r)) }
+        // Read back the indexing state of the startup volume.
+        let check = await runner.run("/usr/bin/mdutil", ["-s", "/"], timeout: 15)
+        if let now = parseStatus(check.stdout + check.stderr), now != on {
+            if !hadRecord { journal.forget(key: journalKey) }
+            return .failed(L.s("soft.bg.verifyFailed", "The change did not take effect."))
+        }
         if let orig = journal.record(forKey: journalKey)?.original["on"]?.boolValue, orig == on { journal.forget(key: journalKey) }
         ActivityLog.shared.add(tool: L.s("soft.qs.tool", "Quick switches"), note: on ? L.s("soft.qs.spotlight.on", "Turned on Spotlight indexing") : L.s("soft.qs.spotlight.off", "Turned off Spotlight indexing"))
         return .done
