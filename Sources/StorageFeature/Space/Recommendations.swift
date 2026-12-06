@@ -13,7 +13,7 @@ public enum Recommendations {
 
     /// Pure: ids ticked by default ("Select safe" — the safe group only, items with something to free).
     public static func defaultSelection(_ items: [CleanItem]) -> Set<String> {
-        Set(items.filter { $0.safe && ($0.bytes > 0 || $0.id == "quicklook") }.map(\.id))
+        Set(items.filter { $0.safe && !$0.optIn && ($0.bytes > 0 || $0.id == "quicklook") }.map(\.id))
     }
 
     /// Pure: KPI figures (safe to remove, check first).
@@ -52,6 +52,7 @@ public final class CleanupStore: ObservableObject {
         let total = chosen.reduce(0) { $0 + $1.bytes }
         let permanent = chosen.filter { !$0.toTrash }
         var details = chosen.map { "\($0.title): \(Format.bytes($0.bytes))" + ($0.toTrash ? " → " + L.s("storage.clean.to-trash", "Trash") : "") }
+        details += chosen.compactMap(Cleaner.command(for:))
         if !permanent.isEmpty { details.append(L.s("storage.clean.permanent-note", "Caches, logs and the emptied Trash are deleted for good and cannot be undone.")) }
         guard Confirm.ask(title: L.s("storage.clean.confirm.title", "Clean up {0}?", Format.bytes(total)),
                           message: L.s("storage.clean.confirm.msg", "These items will be removed. Files from Downloads, backups and Mail go to the Trash, so you can still restore them."),

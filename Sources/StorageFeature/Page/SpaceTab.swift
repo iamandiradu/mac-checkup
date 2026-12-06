@@ -11,6 +11,7 @@ struct SpaceTab: View {
     @State private var path: [SpaceNode] = []
     @State private var selected: SpaceNode?
     @State private var selectedFile: LargeFile?
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -142,13 +143,18 @@ struct SpaceTab: View {
             Spacer()
         }
         .font(.caption)
-        TreemapView(node: current, onOpen: { n in
+        let volume = StorageStore.shared.loadedDisks.flatMap(\.volumes).first(where: { $0.mountPoint.map { URL(fileURLWithPath: $0 == "/" ? "/System/Volumes/Data" : $0) } == scanner.root })
+        let extras = path.isEmpty ? SpaceExtras.blocks(usedBytes: volume?.usedBytes, scannedBytes: res.root.size, purgeableBytes: volume?.purgeableBytes) : []
+        TreemapView(node: current, extras: extras, onOpen: { n in
             if n.isDirectory && !n.children.isEmpty { path.append(n); selected = nil } else { selected = n }
         }, onSelect: { selected = $0 })
         .frame(minHeight: 320)
-        if let used = StorageStore.shared.loadedDisks.flatMap(\.volumes).first(where: { $0.mountPoint.map { URL(fileURLWithPath: $0 == "/" ? "/System/Volumes/Data" : $0) } == scanner.root })?.usedBytes,
-           used > res.root.size, path.isEmpty {
-            Text(L.s("storage.space.system-diff", "System & snapshots (not in the map): {0}. That is space used by macOS, local snapshots and files you cannot read.", Format.bytes(used - res.root.size)))
+        if let sys = extras.first(where: { $0.kind == .system }) {
+            Text(L.s("storage.space.system-diff", "System & snapshots (not in the map): {0}. That is space used by macOS, local snapshots and files you cannot read.", Format.bytes(sys.bytes)))
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        if let purge = extras.first(where: { $0.kind == .purgeable }) {
+            Text(L.s("storage.space.purgeable-x", "Purgeable: {0}. Space macOS can free on its own when it is needed (iCloud copies, caches, snapshots).", Format.bytes(purge.bytes)))
                 .font(.caption).foregroundStyle(.secondary)
         }
         if let s = selected { SelectedItemPanel(url: s.url, size: s.size, modified: s.modified, category: s.category, isDirectory: s.isDirectory, files: s.fileCount) }
@@ -163,7 +169,7 @@ struct SpaceTab: View {
         } else {
             List(list, selection: Binding(get: { selectedFile?.id }, set: { id in selectedFile = list.first { $0.id == id } })) { f in
                 HStack {
-                    Circle().fill(StorageUI.color(f.category, dark: false)).frame(width: 8, height: 8)
+                    Circle().fill(StorageUI.color(f.category, dark: scheme == .dark)).frame(width: 8, height: 8)
                     Text(f.url.lastPathComponent).lineLimit(1)
                     Text((f.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Spacer()
@@ -178,8 +184,39 @@ struct SpaceTab: View {
     }
 }
 
+/// Blocks drawn next to the scanned folders at the top level of a volume: space the scan cannot see.
+struct SpaceExtra: Equatable {
+    enum Kind: String { case system, purgeable }
+    var kind: Kind
+    var bytes: UInt64
+    var id: String { "__" + kind.rawValue }
+    var title: String {
+        switch kind {
+        case .system: return L.s("storage.space.block.system", "System & snapshots")
+        case .purgeable: return L.s("storage.space.block.purgeable", "Purgeable")
+        }
+    }
+}
+
+enum SpaceExtras {
+    /// Pure: purgeable space and the rest of the used space the scan did not see (macOS, local snapshots, unreadable
+    /// files). Hard links and clones can make the scan larger than the used space; then there is no system block.
+    static func blocks(usedBytes: UInt64?, scannedBytes: UInt64, purgeableBytes: UInt64?) -> [SpaceExtra] {
+        var out: [SpaceExtra] = []
+        let purge = purgeableBytes ?? 0
+        if let used = usedBytes, used > scannedBytes {
+            let hidden = used - scannedBytes
+            let system = hidden > purge ? hidden - purge : 0
+            if system > 0 { out.append(SpaceExtra(kind: .system, bytes: system)) }
+        }
+        if purge > 0 { out.append(SpaceExtra(kind: .purgeable, bytes: purge)) }
+        return out
+    }
+}
+
 struct TreemapView: View {
     let node: SpaceNode
+    var extras: [SpaceExtra] = []
     var onOpen: (SpaceNode) -> Void
     var onSelect: (SpaceNode) -> Void
     @Environment(\.colorScheme) private var scheme
@@ -190,26 +227,36 @@ struct TreemapView: View {
             let big = node.children.filter { Double($0.size) / total >= 0.004 }
             let small = node.children.filter { Double($0.size) / total < 0.004 }.reduce(UInt64(0)) { $0 + $1.size } + node.smallBytes
             let items: [(id: String, weight: Double)] = big.map { (id: $0.id, weight: Double($0.size)) } + (small > 0 ? [(id: "__smaller", weight: Double(small))] : [])
+                + extras.map { (id: $0.id, weight: Double($0.bytes)) }
             let rects = Treemap.layout(items, in: CGRect(origin: .zero, size: g.size))
             ZStack(alignment: .topLeading) {
                 ForEach(rects, id: \.id) { r in
                     let n = big.first { $0.id == r.id }
-                    let cat = n?.category ?? .smaller
+                    let extra = extras.first { $0.id == r.id }
+                    let cat: SpaceCategory = n?.category ?? (extra?.kind == .system ? .macOS : .smaller)
                     let color = StorageUI.color(cat, dark: scheme == .dark)
+                    let name = n?.name ?? extra?.title ?? SpaceCategory.smaller.title
+                    let bytes = n?.size ?? extra?.bytes ?? small
                     ZStack(alignment: .topLeading) {
-                        Rectangle().fill(color.opacity(n?.isDirectory == true ? 0.85 : 0.65))
+                        if extra != nil {
+                            Rectangle().fill(color.opacity(0.35))
+                            HatchPattern().stroke(color.opacity(0.7), lineWidth: 1)
+                        } else {
+                            Rectangle().fill(color.opacity(n?.isDirectory == true ? 0.85 : 0.65))
+                        }
                         Rectangle().stroke(Color.black.opacity(0.25), lineWidth: 0.5)
                         if r.rect.width > 60 && r.rect.height > 28 {
                             VStack(alignment: .leading, spacing: 0) {
-                                Text(n?.name ?? SpaceCategory.smaller.title).font(.caption.weight(.medium)).lineLimit(1)
-                                Text(Format.bytes(n?.size ?? small)).font(.caption2)
+                                Text(name).font(.caption.weight(.medium)).lineLimit(1)
+                                Text(Format.bytes(bytes)).font(.caption2)
                             }
-                            .foregroundStyle(.white).padding(3)
+                            .foregroundStyle(extra != nil ? Color.primary : Color.white).padding(3)
                         }
                     }
                     .frame(width: r.rect.width, height: r.rect.height)
+                    .clipped()
                     .offset(x: r.rect.minX, y: r.rect.minY)
-                    .help("\(n?.name ?? SpaceCategory.smaller.title) · \(Format.bytes(n?.size ?? small)) · \(cat.title)")
+                    .help("\(name) · \(Format.bytes(bytes)) · \(extra == nil ? cat.title : L.s("storage.space.block.not-scanned", "not part of the scan"))")
                     .onTapGesture(count: 2) { if let n { onOpen(n) } }
                     .onTapGesture { if let n { onSelect(n) } }
                     .contextMenu {
@@ -223,6 +270,21 @@ struct TreemapView: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// Diagonal hatching for blocks that are not folders (purgeable, system & snapshots).
+struct HatchPattern: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let step: CGFloat = 8
+        var x = -rect.height
+        while x < rect.width {
+            p.move(to: CGPoint(x: rect.minX + x, y: rect.maxY))
+            p.addLine(to: CGPoint(x: rect.minX + x + rect.height, y: rect.minY))
+            x += step
+        }
+        return p
     }
 }
 

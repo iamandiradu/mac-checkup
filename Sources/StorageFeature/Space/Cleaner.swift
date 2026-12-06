@@ -10,8 +10,18 @@ public struct CleanItem: Identifiable, Equatable, Sendable {
     public var risk: Severity
     /// true = moved to the Trash (recoverable); false = deleted permanently (caches, logs, emptying the Trash).
     public var toTrash: Bool
+    /// Needs the administrator password (system-level item, one prompt for all of them).
+    public var needsAdmin = false
+    /// Never ticked by "Select safe": optional items the user chooses explicitly.
+    public var optIn = false
     /// "Safe to remove" group (ticked by "Select safe") vs "Check first" (unticked by default).
     public var safe: Bool { risk <= .ok }
+
+    public init(id: String, title: String, explanation: String, paths: [URL], bytes: UInt64, risk: Severity, toTrash: Bool,
+                needsAdmin: Bool = false, optIn: Bool = false) {
+        self.id = id; self.title = title; self.explanation = explanation; self.paths = paths; self.bytes = bytes
+        self.risk = risk; self.toTrash = toTrash; self.needsAdmin = needsAdmin; self.optIn = optIn
+    }
 }
 
 public struct CleanResult: Equatable, Sendable {
@@ -37,6 +47,50 @@ public enum Cleaner {
     ]
     public static let browserCaches = ["com.apple.Safari", "Google/Chrome", "Firefox", "Microsoft Edge", "BraveSoftware", "company.thebrowser.Browser"]
     public static let minAge: TimeInterval = 7 * 86400
+    /// Software-update leftovers (system level, admin).
+    public static let updatesFolder = URL(fileURLWithPath: "/Library/Updates", isDirectory: true)
+
+    /// Pure guard for the admin item: only direct sub-folders of /Library/Updates, never the folder itself, its
+    /// catalogue plists, links or anything with a path trick.
+    public static func isSafeUpdateLeftover(_ url: URL, isSymlink: Bool) -> Bool {
+        let std = url.standardizedFileURL
+        guard !isSymlink, !std.path.contains("/../"), std.lastPathComponent != "..", !std.lastPathComponent.hasPrefix(".") else { return false }
+        guard std.deletingLastPathComponent().path == updatesFolder.path else { return false }
+        return std.pathExtension.lowercased() != "plist"
+    }
+
+    /// Pure: unavailable simulator devices from `xcrun simctl list devices unavailable -j` (udid and data folder).
+    public static func unavailableSimulators(_ json: Data) -> [(udid: String, folder: URL?)] {
+        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+              let devices = root["devices"] as? [String: Any] else { return [] }
+        var out: [(String, URL?)] = []
+        for case let list as [[String: Any]] in devices.values {
+            for d in list where (d["isAvailable"] as? Bool) == false {
+                guard let udid = d["udid"] as? String else { continue }
+                let folder = (d["dataPath"] as? String).map { URL(fileURLWithPath: $0).deletingLastPathComponent() }
+                out.append((udid, folder))
+            }
+        }
+        return out.sorted { $0.0 < $1.0 }
+    }
+
+    /// True when full Xcode is selected (CoreSimulator needs it; calling xcrun without developer tools would open
+    /// the "install command line tools" dialog, so it is never called then).
+    static func hasXcode() -> Bool {
+        let r = CommandRunner.runSync("/usr/bin/xcode-select", ["-p"], timeout: 5)
+        let dir = r.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        return r.ok && dir.contains(".app/") && FileManager.default.fileExists(atPath: dir)
+    }
+
+    /// The exact command an item runs instead of file deletes (shown in the confirmation), nil for file items.
+    public static func command(for item: CleanItem) -> String? {
+        switch item.id {
+        case "quicklook": return "qlmanage -r cache"
+        case "simulators": return "xcrun simctl delete unavailable"
+        case "updates": return CommandRunner.shellCommand("/bin/rm", ["-rf", "--"] + item.paths.map(\.path))
+        default: return nil
+        }
+    }
 
     /// Pure allow-list guard: true only when `url` lies strictly inside one of the allowed roots of `home`, with no
     /// symbolic link anywhere in its parent chain (so a link cannot redirect a delete outside), and is not a root itself.
@@ -150,6 +204,29 @@ public enum Cleaner {
                                        explanation: L.s("storage.clean.trash.x", "Items already in the Trash are deleted for good. This cannot be undone."),
                                        paths: kids, bytes: bytes, risk: .ok, toTrash: false))
             }
+            // Unavailable simulators (optional; only with Xcode installed)
+            if fm.fileExists(atPath: home.appendingPathComponent("Library/Developer/CoreSimulator/Devices").path), hasXcode() {
+                let r = CommandRunner.runSync("/usr/bin/xcrun", ["simctl", "list", "devices", "unavailable", "-j"], timeout: 30)
+                let sims = r.ok ? unavailableSimulators(Data(r.stdout.utf8)) : []
+                if !sims.isEmpty {
+                    let folders = sims.compactMap(\.folder)
+                    items.append(CleanItem(id: "simulators", title: L.s("storage.clean.simdev", "Simulators of removed Xcode versions ({0})", sims.count),
+                                           explanation: L.s("storage.clean.simdev.x", "Simulator devices whose iOS runtime is no longer installed; they cannot start anymore. Removed with xcrun simctl delete unavailable. Cannot be undone."),
+                                           paths: folders, bytes: folders.reduce(0) { $0 + size(of: $1) }, risk: .ok, toTrash: false, optIn: true))
+                }
+            }
+            // Software-update leftovers (system level, admin)
+            if let kids = try? fm.contentsOfDirectory(at: updatesFolder, includingPropertiesForKeys: [.isSymbolicLinkKey]) {
+                let leftovers = kids.filter { u in
+                    isSafeUpdateLeftover(u, isSymlink: (try? u.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true)
+                }
+                let bytes = leftovers.reduce(0) { $0 + size(of: $1) }
+                if !leftovers.isEmpty, bytes >= 1 << 20 {   // nothing worth a password prompt below 1 MB
+                    items.append(CleanItem(id: "updates", title: L.s("storage.clean.updates", "Software update leftovers (needs password)"),
+                                           explanation: L.s("storage.clean.updates.x", "Downloaded macOS update files in /Library/Updates. macOS downloads them again if an update still needs them. Deleted, cannot be undone; your password is asked once."),
+                                           paths: leftovers, bytes: bytes, risk: .ok, toTrash: false, needsAdmin: true, optIn: true))
+                }
+            }
             items.append(CleanItem(id: "quicklook", title: L.s("storage.clean.ql", "Quick Look thumbnails"),
                                    explanation: L.s("storage.clean.ql.x", "Preview thumbnails; macOS rebuilds them (qlmanage -r cache)."),
                                    paths: [], bytes: 0, risk: .ok, toTrash: false))
@@ -198,6 +275,24 @@ public enum Cleaner {
             for item in items {
                 if item.id == "quicklook" {
                     _ = CommandRunner.runSync("/usr/bin/qlmanage", ["-r", "cache"], timeout: 30)
+                    continue
+                }
+                if item.id == "simulators" {
+                    let res = await CommandRunner.run("/usr/bin/xcrun", ["simctl", "delete", "unavailable"], timeout: 300)
+                    if res.ok { r.removed += item.paths.count; r.freedBytes += item.bytes } else { r.skipped += item.paths.count }
+                    continue
+                }
+                if item.id == "updates" {
+                    let safe = item.paths.filter { u in
+                        isSafeUpdateLeftover(u, isSymlink: (try? u.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true)
+                    }
+                    guard !safe.isEmpty else { r.skipped += item.paths.count; continue }
+                    let script = CommandRunner.shellCommand("/bin/rm", ["-rf", "--"] + safe.map(\.path))
+                    let res = await CommandRunner.runAdmin(script: script, prompt: L.s("storage.clean.updates.prompt", "Mac Checkup needs your password to delete software update leftovers."))
+                    if res.cancelledByUser { continue }
+                    let gone = safe.filter { !fm.fileExists(atPath: $0.path) }
+                    r.removed += gone.count; r.skipped += safe.count - gone.count
+                    if gone.count == safe.count { r.freedBytes += item.bytes }
                     continue
                 }
                 for u in item.paths {
