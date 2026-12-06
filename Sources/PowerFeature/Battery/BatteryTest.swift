@@ -58,6 +58,14 @@ final class BatteryTestModel: ObservableObject {
                            message: L.s("power.test.unplugText", "The test measures how fast the battery runs down, so the Mac has to run on battery."))
             return
         }
+        var resume = resume
+        if resume, let last = samples.last, b.percent > last.percent + 1 {
+            // Charged since the log was written: the old samples no longer describe one run-down.
+            Confirm.inform(title: L.s("power.test.resumeChargedTitle", "The test cannot be resumed"),
+                           message: L.s("power.test.resumeChargedText", "The battery was charged since the test stopped ({0} then, {1} now). A new test starts instead.",
+                                        Format.percent(last.percent), Format.percent(b.percent)))
+            resume = false
+        }
         if !resume {
             guard Confirm.ask(title: L.s("power.test.askTitle", "Start the battery run-down test?"),
                               message: L.s("power.test.askText", "The Mac stays awake with the screen on and a light steady load. Charge, power and voltage are recorded every minute. It can take several hours; stop it at any time. It stops by itself at 10 % or when you plug in the charger."),

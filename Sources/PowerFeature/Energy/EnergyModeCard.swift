@@ -124,13 +124,17 @@ struct EnergyModeCard: View {
 
 /// "Reset to defaults": `pmset restoredefaults` with every current value journalled first, so each key can be undone.
 enum EnergyDefaults {
-    static let excluded: Set<String> = ["hibernatefile"]
+    /// Keys `pmset` reports but cannot set back (or that Apple marks as unsupported to change).
+    static let excluded: Set<String> = ["hibernatefile", "networkoversleep", "Sleep On Power Button"]
+
+    /// Only keys that `pmset <flag> key value` accepts are journalled (pure).
+    static func journalled(_ key: String) -> Bool { !excluded.contains(key) && !key.contains(" ") }
 
     @MainActor
     static func confirmAndRestore() async {
         let store = PowerStore.shared
         let details = store.visibleSources.flatMap { s in
-            (store.settings[s] ?? [:]).keys.sorted().filter { !excluded.contains($0) }.map { k in
+            (store.settings[s] ?? [:]).keys.sorted().filter { journalled($0) }.map { k in
                 "\(s.title): \(PowerKeys.label(k)) = \(PowerKeys.valueText(k, store.settings[s]?[k] ?? ""))"
             }
         }
@@ -148,7 +152,7 @@ enum EnergyDefaults {
         let journal = PowerEnvironment.journal
         var keys: [String] = []
         for (s, values) in before {
-            for (k, v) in values where !excluded.contains(k) {
+            for (k, v) in values where journalled(k) {
                 let c = PmsetChange(source: s, key: k, value: v)
                 if journal.record(forKey: c.journalKey) == nil {
                     journal.record(ChangeRecord(key: c.journalKey, module: PowerModule.id, kind: Pmset.journalKind, title: title,

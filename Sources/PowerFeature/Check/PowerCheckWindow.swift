@@ -65,12 +65,15 @@ enum PowerReports {
         if sampleSeconds > 0 {
             SensorHub.shared.beginBoost()
             var whole: [Double] = [], cpu: [Double] = [], gpu: [Double] = []
-            let deadline = Date().addingTimeInterval(Double(sampleSeconds))
-            for await s in SensorHub.shared.subscribe() {
+            // Poll the latest snapshot once a second: ends on time even when sampling is paused or no sensor answers.
+            var lastCount = -1
+            for _ in 0..<sampleSeconds {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard let s = SensorHub.shared.latest, SensorHub.shared.sampleCount != lastCount else { continue }
+                lastCount = SensorHub.shared.sampleCount
                 if let w = PowerNowModel.wholeMacWatts(s) { whole.append(w) }
                 if let c = s.cpuPower { cpu.append(c) }
                 if let g = s.gpuPower { gpu.append(g) }
-                if Date() >= deadline { break }
             }
             SensorHub.shared.endBoost()
             func avg(_ v: [Double]) -> String? { v.isEmpty ? nil : Format.watts(v.reduce(0, +) / Double(v.count)) }

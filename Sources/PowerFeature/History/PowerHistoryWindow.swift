@@ -34,9 +34,9 @@ struct DayBar: View {
                 ctx.fill(Path(r), with: .color(stateColor(s.state, p)))
             }
             if showMarkers {
-                for e in events where e.date >= start && e.date < end && (e.kind == .start || e.kind == .shutdown || e.unexpected) {
+                for e in events where e.date >= start && e.date < end && (e.kind == .start || e.kind == .shutdown || e.unexpected || e.kind == .warning) {
                     let r = CGRect(x: x(e.date) - 1, y: 0, width: 2, height: size.height)
-                    ctx.fill(Path(r), with: .color(e.unexpected ? p.critical : .primary.opacity(0.6)))
+                    ctx.fill(Path(r), with: .color(e.unexpected ? p.critical : e.kind == .warning ? p.warning : .primary.opacity(0.6)))
                 }
             }
             let now = Date()
@@ -182,6 +182,10 @@ struct PowerHistoryView: View {
                         ZStack {
                             RoundedRectangle(cornerRadius: 4).fill(crash ? p.critical.opacity(0.75) : level == 0 ? p.muted.opacity(0.08) : p.ok.opacity(level))
                             Text("\(i - firstWeekday + 1)").font(.caption)
+                            if !crash, store.events.contains(where: { $0.kind == .warning && $0.date >= d && $0.date < d.addingTimeInterval(86400) }) {
+                                Circle().fill(p.warning).frame(width: 6, height: 6)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(3)
+                            }
                         }
                         .frame(width: 44, height: 36)
                         .onTapGesture { day = d; tab = .day }
@@ -217,7 +221,7 @@ struct PowerHistoryView: View {
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(rows) { e in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Image(systemName: e.kind.symbol).foregroundStyle(e.unexpected ? p.critical : .secondary).frame(width: 18)
+                        Image(systemName: e.kind.symbol).foregroundStyle(e.unexpected ? p.critical : e.kind == .warning ? p.warning : .secondary).frame(width: 18)
                         Text(Format.date(e.date, time: true)).monospacedDigit().frame(width: 140, alignment: .leading)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(PowerEventText.title(e)).foregroundStyle(e.unexpected ? p.critical : .primary)

@@ -80,10 +80,16 @@ extension Pmset {
         guard !changes.isEmpty else { return .applied }
         let journal = PowerEnvironment.journal
         let before = await read()
+        // Without the value in force now the change could not be undone exactly: refuse it.
+        let unreadable = changes.filter { before[$0.source]?[$0.key] == nil }.map(\.key)
+        guard unreadable.isEmpty else {
+            return .failed(L.s("power.apply.unreadable", "The current value of {0} could not be read, so the change could not be undone later. Nothing was changed.",
+                               unreadable.joined(separator: ", ")))
+        }
         var previous: [String: ChangeRecord] = [:]
         for c in changes {
             if let existing = journal.record(forKey: c.journalKey) { previous[c.journalKey] = existing }
-            let original: JSONValue = before[c.source]?[c.key].map(JSONValue.string) ?? .null
+            let original: JSONValue = .string(before[c.source]?[c.key] ?? "")
             journal.record(ChangeRecord(key: c.journalKey, module: PowerModule.id, kind: journalKind, title: title,
                                         detail: c.command, original: original, applied: .string(c.value),
                                         temporary: temporary, needsAdmin: true))
@@ -114,13 +120,23 @@ extension Pmset {
     }
 
     /// Shell script that puts every given pmset record back (one admin prompt for many keys).
+    /// Commands are separated by ";" so one key macOS refuses does not stop the others; callers verify
+    /// every key by reading the values back.
     static func revertScript(for records: [ChangeRecord]) -> String? {
         let cmds: [String] = records.compactMap { rec in
             guard rec.kind == journalKind, let (source, key) = PmsetChange.parse(journalKey: rec.key),
-                  let value = rec.original.stringValue else { return nil }
+                  let value = rec.original.stringValue, !value.isEmpty else { return nil }
             return PmsetChange(source: source, key: key, value: value).command
         }
-        return cmds.isEmpty ? nil : cmds.joined(separator: " && ")
+        return cmds.isEmpty ? nil : cmds.joined(separator: "; ")
+    }
+
+    /// Journal records whose pmset key is back at its original value in `settings` (pure).
+    static func restoredRecords(_ records: [ChangeRecord], settings: PowerSettings) -> [ChangeRecord] {
+        records.filter { rec in
+            guard rec.kind == journalKind, let (s, k) = PmsetChange.parse(journalKey: rec.key) else { return false }
+            return settings[s]?[k] == rec.original.stringValue
+        }
     }
 
     /// Reverter registered for kind `power.pmset`.

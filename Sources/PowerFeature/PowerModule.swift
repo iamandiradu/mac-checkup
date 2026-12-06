@@ -79,7 +79,11 @@ public enum PowerModule {
         // Synchronous at quit: one admin prompt puts every temporary change back.
         let source = "do shell script \(CommandRunner.appleScriptQuote(script)) with prompt \(CommandRunner.appleScriptQuote(L.s("power.admin.promptQuit", "Mac Checkup puts back the energy settings it changed only while it was open."))) with administrator privileges"
         let r = CommandRunner.runSync("/usr/bin/osascript", ["-e", source], timeout: 120)
-        if r.ok { for rec in temp { ChangeJournal.shared.forget(key: rec.key) } }
+        guard !r.cancelledByUser else { return }   // records stay: offered again at the next launch
+        // Forget only the keys that are verifiably back; the rest are offered again at the next launch.
+        let now = CommandRunner.runSync(Pmset.path, ["-g", "custom"], timeout: 10)
+        guard now.ok else { return }
+        for rec in Pmset.restoredRecords(temp, settings: Pmset.parseCustom(now.stdout)) { ChangeJournal.shared.forget(key: rec.key) }
     }
 
     // MARK: Report sections

@@ -29,6 +29,12 @@ enum UPSReader {
         }
     }
 
+    /// pmset UPS threshold: positive number = active, -1 / 0 / unreadable = off (pure).
+    static func threshold(_ value: String?) -> Int? {
+        guard let v = value.flatMap({ Int($0) }), v > 0 else { return nil }
+        return v
+    }
+
     static func read() -> [UPSInfo] {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return [] }
@@ -54,20 +60,22 @@ struct UPSCard: View {
                             }
                             FactRow(L.s("power.ups.charge", "Charge"), u.percent.map { Format.percent($0) })
                             FactRow(L.s("power.ups.left", "Time left on UPS battery"), u.minutesToEmpty.map { Format.duration(Double($0) * 60) })
-                            if let v = store.value("haltlevel", .ups) {
-                                FactRow(L.s("power.ups.haltLevel", "Shut down when UPS charge falls to"), v + " %")
+                            // pmset reports a disabled threshold as -1 (or 0 for haltafter): hidden, not shown as a value.
+                            if let v = UPSReader.threshold(store.value("haltlevel", .ups)) {
+                                FactRow(L.s("power.ups.haltLevel", "Shut down when UPS charge falls to"), "\(v) %")
                             }
-                            if let v = store.value("haltremain", .ups) {
-                                FactRow(L.s("power.ups.haltRemain", "Shut down when this many minutes remain"), v)
+                            if let v = UPSReader.threshold(store.value("haltremain", .ups)) {
+                                FactRow(L.s("power.ups.haltRemain", "Shut down when this many minutes remain"), "\(v)")
                             }
-                            if let v = store.value("haltafter", .ups) {
-                                FactRow(L.s("power.ups.haltAfter", "Shut down after this many minutes on UPS"), v)
+                            if let v = UPSReader.threshold(store.value("haltafter", .ups)) {
+                                FactRow(L.s("power.ups.haltAfter", "Shut down after this many minutes on UPS"), "\(v)")
                             }
                         }
                     }
                 }
             }
         }
-        .task { ups = await Task.detached { UPSReader.read() }.value }
+        // Re-read with every page refresh (a UPS can be plugged in while the app runs).
+        .task(id: store.lastRefresh) { ups = await Task.detached { UPSReader.read() }.value }
     }
 }

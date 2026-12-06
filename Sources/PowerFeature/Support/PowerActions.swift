@@ -100,8 +100,10 @@ enum EnergyMode: Int, CaseIterable, Sendable {
     }
 
     /// High Power Mode is offered only where macOS lists it.
+    /// `pmset -g cap` lists "highpowermode" only on Macs that have it, even where the setting itself is the
+    /// shared "powermode" key (current macOS), so "powermode" alone does not mean High Power is available.
     static func highSupported(capabilities: Set<String>) -> Bool {
-        capabilities.contains("highpowermode") || capabilities.contains("powermode")
+        capabilities.contains("highpowermode")
     }
 }
 
@@ -134,11 +136,15 @@ enum PowerActions {
             let r = await PowerEnvironment.shell.runAdmin(script: script, prompt: L.s("power.admin.prompt", "Mac Checkup wants to change energy settings."))
             if !r.cancelledByUser {
                 let after = await Pmset.read()
-                for rec in pmsetRecs {
-                    if let (s, k) = PmsetChange.parse(journalKey: rec.key), after[s]?[k] == rec.original.stringValue {
-                        ChangeJournal.shared.forget(key: rec.key)
-                        ActivityLog.shared.add(tool: rec.title, note: L.s("core.journal.reverted", "Put back to the original value"), kind: .info)
-                    }
+                let restored = Pmset.restoredRecords(pmsetRecs, settings: after)
+                for rec in restored {
+                    ChangeJournal.shared.forget(key: rec.key)
+                    ActivityLog.shared.add(tool: rec.title, note: L.s("core.journal.reverted", "Put back to the original value"), kind: .info)
+                }
+                if restored.count < pmsetRecs.count {
+                    let left = pmsetRecs.filter { r in !restored.contains { $0.key == r.key } }.map(\.title)
+                    Confirm.inform(title: L.s("power.undo.partial", "Some settings could not be put back"),
+                                   message: L.s("power.undo.partialText", "macOS did not accept these values. They stay listed so you can try again:") + "\n" + Array(Set(left)).sorted().joined(separator: "\n"))
                 }
             }
         }

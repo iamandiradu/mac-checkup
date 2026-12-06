@@ -19,7 +19,7 @@ enum PowerTimeline {
         case .sleep: return .sleep
         case .shutdown: return .off
         case .unexpectedShutdown, .crash: return nil
-        case .darkWake, .logout: return nil
+        case .darkWake, .logout, .warning: return nil
         }
     }
 
@@ -122,7 +122,7 @@ enum PowerEventFilter: String, CaseIterable, Sendable {
         switch self {
         case .all: return true
         case .power: return [.start, .shutdown, .restart, .sleep, .wake, .darkWake, .unexpectedShutdown].contains(e.kind)
-        case .warnings: return e.unexpected || e.kind == .unexpectedShutdown || e.kind == .crash
+        case .warnings: return e.unexpected || e.kind == .unexpectedShutdown || e.kind == .crash || e.kind == .warning
         case .crashes: return e.kind == .crash || e.kind == .unexpectedShutdown
         case .login: return e.kind == .login || e.kind == .logout
         }
@@ -159,7 +159,7 @@ enum PowerEventText {
         case .sleep: return sleepReason(e.detail)
         case .darkWake: return WakeCause.describe(e.detail)
         case .login, .logout: return e.detail
-        case .crash: return e.detail
+        case .crash, .warning: return e.detail
         default: return ""
         }
     }
@@ -250,5 +250,17 @@ enum PowerHistoryLoader {
                                                  e.unexpected ? "yes" : "no", e.charge.map { "\($0)" } ?? ""]))
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+}
+
+/// Per-day warnings merged into Power History: the heat, throttling, drive and battery alerts Mac Checkup
+/// itself raised (kept by the notification centre). They are markers only and are not stored with the power events.
+enum PowerWarnings {
+    static let kinds: Set<AlertKind> = [.cpuTemperature, .gpuTemperature, .thermalThrottling, .driveHealth, .batteryService]
+
+    /// Pure: alerts → warning events (warning severity or worse, the relevant kinds only).
+    static func events(from alerts: [AppNotification]) -> [PowerEvent] {
+        alerts.filter { kinds.contains($0.kind) && $0.severity >= .warning }
+            .map { PowerEvent(date: $0.date, kind: .warning, detail: $0.title) }
     }
 }

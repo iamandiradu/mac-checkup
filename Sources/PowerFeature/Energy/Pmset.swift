@@ -100,6 +100,8 @@ struct AssertionReport: Equatable, Sendable {
 
 enum PowerEventKind: String, Codable, CaseIterable, Sendable {
     case start, shutdown, restart, unexpectedShutdown, sleep, wake, darkWake, login, logout, crash
+    /// Warning raised by Mac Checkup itself (heat, throttling, drive or battery alert). Never stored in power-events.json.
+    case warning
 
     var title: String {
         switch self {
@@ -113,6 +115,7 @@ enum PowerEventKind: String, Codable, CaseIterable, Sendable {
         case .login: return L.s("power.event.login", "Signed in")
         case .logout: return L.s("power.event.logout", "Signed out")
         case .crash: return L.s("power.event.crash", "Kernel panic (crash)")
+        case .warning: return L.s("power.event.warning", "Warning from Mac Checkup")
         }
     }
 
@@ -126,6 +129,7 @@ enum PowerEventKind: String, Codable, CaseIterable, Sendable {
         case .darkWake: return "moon.haze"
         case .login, .logout: return "person.crop.circle"
         case .crash: return "xmark.octagon.fill"
+        case .warning: return "exclamationmark.circle"
         }
     }
 }

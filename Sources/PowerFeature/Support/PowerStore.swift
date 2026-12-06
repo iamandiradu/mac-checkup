@@ -77,9 +77,13 @@ final class PowerStore: ObservableObject {
     func loadHistory(force: Bool = false) async {
         if historyLoading || (historyLoaded && !force) { return }
         historyLoading = true
-        if events.isEmpty { events = PowerHistoryLoader.loadStored() }
+        if events.isEmpty {
+            // Stored history can hold months of events: decode it off the main thread.
+            events = await Task.detached(priority: .userInitiated) { PowerHistoryLoader.loadStored() }.value
+        }
         let r = await PowerHistoryLoader.load()
-        events = r.events; charges = r.charges; historyNotes = r.notes
+        events = (r.events + PowerWarnings.events(from: NotificationHub.shared.items)).sorted { $0.date < $1.date }
+        charges = r.charges; historyNotes = r.notes
         historyLoading = false; historyLoaded = true
         updateBadge()
     }
