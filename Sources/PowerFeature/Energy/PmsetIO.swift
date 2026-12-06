@@ -73,6 +73,9 @@ extension Pmset {
     /// Writes several pmset values with ONE admin prompt. The caller has already confirmed with the user
     /// (`PowerActions.confirmAndApply`). Journals each key before applying, verifies by reading back, and
     /// forgets records whose value did not change.
+    /// Main actor: ChangeJournal publishes its records synchronously only on the main thread, so journal
+    /// reads right after a write (and back-to-back writes) are only consistent there.
+    @MainActor
     static func apply(_ changes: [PmsetChange], title: String, temporary: Bool = false) async -> PowerApplyResult {
         guard !changes.isEmpty else { return .applied }
         let journal = PowerEnvironment.journal
@@ -146,6 +149,7 @@ enum PowerJournal {
         ["schedule", type, Pmset.schedFormatters[1].string(from: date), owner]
     }
 
+    @MainActor
     static func cancel(_ e: ScheduledEvent) async -> PowerApplyResult {
         guard let args = cancelArguments(e), let date = e.date, let owner = e.owner else { return .failed("") }
         let key = "power.schedule.\(e.type).\(Int(date.timeIntervalSince1970)).\(owner)"
@@ -175,6 +179,7 @@ enum PowerJournal {
     }
 
     /// `nvram AutoBoot=<value>` (Apple silicon notebooks: start when the lid opens or power is connected).
+    @MainActor
     static func setAutoBoot(_ value: String, original: String?) async -> PowerApplyResult {
         let key = "power.nvram.AutoBoot"
         let title = L.s("power.autoboot.title", "Start up when the lid opens or power is connected")

@@ -455,7 +455,8 @@ enum Pmset {
     /// True for the log lines `parseLog` uses (stream filter for the 20 000-line log).
     static func isEventLine(_ line: String) -> Bool {
         guard line.count > 26 else { return false }
-        let d = line.dropFirst(25).prefix(20)
+        // "yyyy-MM-dd HH:mm:ss +zzzz " is 26 characters; the domain column follows.
+        let d = line.dropFirst(25).drop(while: { $0 == " " }).prefix(20)
         return d.hasPrefix("Sleep") || d.hasPrefix("Wake ") || d.hasPrefix("Wake\t") || d.hasPrefix("DarkWake")
             || d.hasPrefix("Start") || d.hasPrefix("Shutdown") || d.hasPrefix("Restart") || d.hasPrefix("Failure")
     }
@@ -609,7 +610,8 @@ enum PowerLogParsing {
     /// past occurrence relative to `now` is used.
     static func parseLast(_ text: String, now: Date = Date(), calendar: Calendar = .current) -> [PowerEvent] {
         var out: [PowerEvent] = []
-        let f = DateFormatter(); f.locale = Pmset.posix; f.dateFormat = "EEE MMM d HH:mm yyyy"
+        // The weekday is dropped: it only matches the real year, and the year is guessed.
+        let f = DateFormatter(); f.locale = Pmset.posix; f.timeZone = calendar.timeZone; f.dateFormat = "MMM d HH:mm yyyy"
         let year = calendar.component(.year, from: now)
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -623,7 +625,7 @@ enum PowerLogParsing {
                 user = String(line.split(separator: " ").first ?? "")
             } else { continue }
             guard let r = line.range(of: #"(Mon|Tue|Wed|Thu|Fri|Sat|Sun) +[A-Z][a-z]{2} +\d{1,2} \d{2}:\d{2}"#, options: .regularExpression) else { continue }
-            let stamp = line[r].split(separator: " ").joined(separator: " ")
+            let stamp = line[r].split(separator: " ").dropFirst().joined(separator: " ")
             guard var d = f.date(from: "\(stamp) \(year)") else { continue }
             if d > now.addingTimeInterval(86400), let prev = f.date(from: "\(stamp) \(year - 1)") { d = prev }
             out.append(PowerEvent(date: d, kind: kind, detail: user))

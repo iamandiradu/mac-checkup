@@ -18,6 +18,18 @@ enum EnergyImpact {
     ///   - current: the newer sample.
     ///   - interval: seconds between the two samples.
     static func rank(previous: [Int32: UInt64], current: [ProcessSample], interval: TimeInterval) -> [AppEnergy] {
+        rank(previous: previous, current: current.map { EnergySample(pid: $0.pid, name: $0.name, path: $0.path, energyNJ: $0.energyNJ) }, interval: interval)
+    }
+
+    /// The fields of a process sample that ranking needs (constructible in tests).
+    struct EnergySample: Sendable {
+        var pid: Int32
+        var name: String
+        var path: String
+        var energyNJ: UInt64?
+    }
+
+    static func rank(previous: [Int32: UInt64], current: [EnergySample], interval: TimeInterval) -> [AppEnergy] {
         guard interval > 0 else { return [] }
         var groups: [String: AppEnergy] = [:]
         for p in current {

@@ -141,7 +141,8 @@ enum EnergyDefaults {
         await store.refresh()
     }
 
-    /// Journals every key, runs restoredefaults, keeps records only for keys that changed.
+    /// Journals every key, runs restoredefaults, keeps records only for keys that changed (main actor: see `Pmset.apply`).
+    @MainActor
     static func restore(title: String) async -> PowerApplyResult {
         let before = await Pmset.read()
         let journal = PowerEnvironment.journal
