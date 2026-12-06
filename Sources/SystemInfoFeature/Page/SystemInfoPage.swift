@@ -127,8 +127,12 @@ public struct SystemInfoPage: View {
         busy = L.s("sysinfo.exporting", "Saving report…")
         Task {
             let full = await store.inventoryForReport()
+            let branding = Branding.current
             do {
-                try HardwareReport.exportPDF(full.slow.isEmpty ? inv : full, to: url)
+                // Drawing the pages is CPU work: keep it off the main thread.
+                try await Task.detached(priority: .userInitiated) {
+                    try HardwareReport.exportPDF(full.slow.isEmpty ? inv : full, to: url, branding: branding)
+                }.value
                 ActivityLog.shared.add(tool: L.s("sysinfo.report.hardwareTitle", "Hardware report"), note: url.lastPathComponent)
                 await MainActor.run { busy = nil; NSWorkspace.shared.open(url) }
             } catch {

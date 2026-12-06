@@ -55,11 +55,12 @@ enum SystemInfoDiagnostics {
 
     static let fileMarker = "@@MACCHECKUP-FILE "
 
-    /// The shell script shown to the user and run with administrator privileges (read-only, output capped).
+    /// The shell script run with administrator privileges (read-only; each output capped so the total stays under
+    /// the 8 MB output limit of `CommandRunner`).
     static var protectedScript: String {
         protectedCommands.map { c in
             "echo " + CommandRunner.shellQuote(fileMarker + c.file) + "; "
-                + CommandRunner.shellCommand(c.executable, c.arguments) + " 2>&1 | /usr/bin/head -c 4000000; echo"
+                + CommandRunner.shellCommand(c.executable, c.arguments) + " 2>&1 | /usr/bin/head -c 1500000; echo"
         }.joined(separator: "; ")
     }
 

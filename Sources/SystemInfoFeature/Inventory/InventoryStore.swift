@@ -33,7 +33,8 @@ public final class InventoryStore: ObservableObject {
         let task = Task.detached(priority: .userInitiated) { await self.run() }
         loadTask = task
         await task.value
-        loadTask = nil
+        // A newer forced load may have replaced this task meanwhile; keep its reference.
+        if loadTask == task { loadTask = nil }
     }
 
     /// Re-runs one slow data type (Retry on a card that timed out).
@@ -67,11 +68,14 @@ public final class InventoryStore: ObservableObject {
             fast = Self.overlay(fast: fast, cached: cached)
         }
         let initial = fast
+        // A forced refresh cancels this run: a superseded run must not overwrite the newer state.
+        if Task.isCancelled { return }
         await MainActor.run {
             self.state = .loaded(initial)
             self.readingSlow = true
         }
         await InventoryCollector.slow { type, data, status in
+            if Task.isCancelled { return }
             await MainActor.run {
                 self.mutate { inv in
                     if let data { InventoryCollector.apply(type, json: data, to: &inv) }
@@ -79,6 +83,7 @@ public final class InventoryStore: ObservableObject {
                 }
             }
         }
+        if Task.isCancelled { return }
         await MainActor.run {
             self.mutate { $0.collected = Date() }
             self.readingSlow = false
