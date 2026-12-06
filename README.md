@@ -101,7 +101,7 @@ while its page or tool is in use, except where noted.
 | `https://ipinfo.io/<ip>/json` | Traceroute map (hops not found in the bundled geo table) | When you run a traceroute |
 | `https://speed.cloudflare.com`, fallbacks `link.testfile.org`, `proof.ovh.net`, `httpbin.org` | Internet speed test | When you start it |
 | `https://feodotracker.abuse.ch/downloads/ipblocklist.txt` | Optional connection blocklist alerts | Only if you turn it on |
-| `https://api.github.com/repos/<repo>/releases/latest` | Update check | Not configured yet (`AppVersion.updateRepository` is empty), so never contacted |
+| `https://api.github.com/repos/<repo>/releases/latest` | Update check (`iamandiradu/mac-checkup`) | Only when you click Check for updates in About |
 | Hosts and addresses you type | Ping, traceroute, DNS lookup/test (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`), port scanner, LAN scanner and LAN speed test (local network only) | When you run them |
 | `support.apple.com`, `developer.apple.com`, search engine links | Help links | Only opened in your browser when you click them |
 
@@ -167,15 +167,12 @@ and it is used instead.
 - Kernel and system extensions cannot be unloaded or removed by the app (SIP).
 - Windows-only items with no Mac equivalent (processor min/max state, USB selective suspend, driver update
   blocking, Xbox services, SysMain…) are shown as "Not applicable on macOS" with an explanation.
-- The update check is not configured (`AppVersion.updateRepository` is empty).
 - Ad-hoc signing: Gatekeeper warns on other Macs (right-click, Open).
 
 ## To do for the maintainer
 
 - ❗ Have native speakers review the Romanian, German and French texts. They were machine-written; key parity is
   checked by tests, wording is not.
-- ❗ Decide on the update-check repository and set `AppVersion.updateRepository` in
-  `Sources/CheckupCore/Foundation/AppVersion.swift`.
 - ❗ Run the hardware acceptance pass from `docs/PLAN.md` (section 14) on a real Mac before a release: fan control,
   energy mode, stress tests and the revertible changes, each followed by Undo.
 

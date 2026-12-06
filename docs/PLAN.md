@@ -462,7 +462,7 @@ journaled: they go to the Trash or are previewed as permanent.
   year heat map is built from the app's own daily counters).
 - Wi-Fi network names need Location permission; saved Wi-Fi passwords need the user's keychain approval each time.
 - Third-party kernel extensions and system extensions cannot be unloaded or removed by the app (SIP).
-- The update check is not configured in the scaffold (`AppVersion.updateRepository` is empty).
+- The update check reads `iamandiradu/mac-checkup` releases without signing in, so it works only while that repository is public.
 - Ad-hoc signing: Gatekeeper warns on other Macs; "Start at login" and system notifications need the bundled app.
 
 ## 14. Status

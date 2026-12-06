@@ -126,7 +126,7 @@ public enum AppVersion
     /// True when running from a real .app bundle (needed for notifications, login item, TCC prompts).
     public static var isBundled: Bool
     /// GitHub repository used by "Check for updates" ("owner/name"); empty = unconfigured, the check refuses to run.
-    public static let updateRepository = ""
+    public static let updateRepository = "iamandiradu/mac-checkup"
     /// Compares two semantic versions ignoring a pre-release suffix. Returns <0, 0, >0.
     public static func compare(_ a: String, _ b: String) -> Int
 ```
