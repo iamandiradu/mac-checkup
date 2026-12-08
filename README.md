@@ -1,3 +1,5 @@
+<img src="docs/icon.png" alt="Mac Checkup app icon" width="128" align="right">
+
 # Mac Checkup
 
 Mac Checkup is a native macOS diagnostics app for Apple Silicon Macs: live sensors, a problems-first health
