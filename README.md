@@ -10,7 +10,7 @@ to their macOS analog (Windows Services → launchd agents and daemons, drivers 
 power plans → Low Power / High Power Mode and `pmset`, blue screens → kernel panics, Event Viewer → the unified
 log, startup apps → Login Items, and so on). See [Credits](#credits).
 
-> Status: all ten feature modules are implemented and integrated (version 0.1.1). Tested on real hardware
+> Status: all ten feature modules are implemented and integrated (version 0.1.2). Tested on real hardware
 > (Mac16,8, M4 Pro, macOS 27.2): the hardware acceptance pass in [`docs/PLAN.md`](docs/PLAN.md#14-status)
 > passed on 2026-12-06. See [Known limitations](#known-limitations).
 
@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/iamandiradu/mac-checkup/main/script
 ```
 
 It needs the Xcode Command Line Tools (`xcode-select --install`) and asks for no administrator password. Run the
-same line again to update. Options: `MAC_CHECKUP_REF=v0.1.1` builds a tag, `MAC_CHECKUP_DEST=<folder>` picks the
+same line again to update. Options: `MAC_CHECKUP_REF=v0.1.2` builds a tag, `MAC_CHECKUP_DEST=<folder>` picks the
 install folder.
 
 Or download the disk image from [Releases](https://github.com/iamandiradu/mac-checkup/releases) and drag the app

@@ -2,7 +2,7 @@ import Foundation
 
 /// Single source for the version string shown in About, Settings, reports and the log.
 public enum AppVersion {
-    public static let fallbackVersion = "0.1.1"
+    public static let fallbackVersion = "0.1.2"
     public static var version: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? fallbackVersion
     }

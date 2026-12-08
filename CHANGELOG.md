@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.2 (2026-12-08)
+
+**Added**
+- App icon: a blue rounded square with a gauge ring and a pulse line. `scripts/make-icon.swift` draws it with
+  Core Graphics and writes `scripts/AppIcon.icns`, which the app build includes.
+
 ## 0.1.1 (2026-12-06)
 
 Fixes found while testing on real hardware (Mac16,8, M4 Pro, macOS 27.2). The hardware acceptance pass in
